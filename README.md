@@ -1,8 +1,10 @@
-# iPhone DCIM migration to Synology NAS
+# iOSPhotoSync — iPhone photo and video sync to NAS on Windows
 
 English | [简体中文](README-CN.md)
 
-This project imports photos and videos from an iPhone connected to Windows by USB, then backs up files that are missing from a Synology NAS. The single `iosphotosync.ps1` entry point provides one tabbed Windows PowerShell GUI and command-line subcommands. It requires no compilation.
+iOSPhotoSync is a simple, single-purpose Windows tool that imports iPhone photos and videos over USB, compares their file content with an existing NAS file share (SMB/CIFS), and copies only missing files into capture-year folders.
+
+It runs using a single PowerShell script with a tabbed GUI and command-line subcommands, with no compilation required.
 
 ## Prerequisites
 
@@ -10,7 +12,7 @@ This project imports photos and videos from an iPhone connected to Windows by US
 - Connect the iPhone using a USB cable, unlock it and trust the computer when prompted.
 - On the iPhone, select **Settings > Photos > Transfer to Mac or PC > Keep Originals**.
 - Ensure the original photos and videos are available on the phone and the computer has sufficient free space.
-- For the NAS backup, Windows must be able to read and write your configured NAS share.
+- For the NAS backup, Windows must have read and write access to your configured SMB/CIFS file share.
 
 ## Configuration
 
@@ -89,7 +91,7 @@ The GUI and command-line importer use the same transfer logic. When restarted, t
 
 A stalled transfer stops after five minutes without progress by default. Any incomplete staging directory is kept outside `DCIM`. Reconnect and unlock the phone, then restart the import, reducing the batch size if necessary. Finish or stop any earlier import before starting another.
 
-## 2. Compare and back up unique files to Synology by year
+## 2. Compare and back up unique files to a NAS share by year
 
 Open `\\YOUR-NAS\photo` in Windows Explorer first and authenticate if needed.
 

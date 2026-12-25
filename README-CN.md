@@ -1,8 +1,10 @@
-# iPhone DCIM 迁移至 Synology NAS
+# iOSPhotoSync — 在 Windows 上将 iPhone 照片和视频同步到 NAS
 
 [English](README.md) | 简体中文
 
-本项目用于将通过 USB 连接到 Windows 的 iPhone 中的照片和视频导入电脑，然后将群晖 NAS 中尚不存在的文件备份到 NAS。项目通过统一的 `iosphotosync.ps1` 入口提供统一的双标签 Windows PowerShell 图形界面和命令行子命令，无需编译。
+iOSPhotoSync 是一个面向 Windows 的简单、单一用途工具，通过 USB 将 iPhone 照片和视频导入电脑，按文件内容与 NAS 的 SMB/CIFS 文件共享进行比对，并将尚不存在的文件按拍摄年份备份到 NAS。
+
+项目通过单个 PowerShell 脚本提供双标签图形界面和命令行子命令，无需编译。
 
 ## 使用前准备
 
@@ -10,7 +12,7 @@
 - 使用 USB 数据线连接 iPhone，解锁手机，并在出现提示时选择信任此电脑。
 - 在 iPhone 上打开 **设置 > 照片 > 传输到 Mac 或 PC > 保留原片**（Keep Originals）。
 - 确保照片和视频的原始文件已保存在手机中，并且电脑有足够的可用存储空间。
-- 备份到 NAS 时，Windows 必须能够读取和写入已配置的 NAS 共享目录。
+- 备份到 NAS 时，Windows 必须拥有已配置的 SMB/CIFS 文件共享的读写权限。
 
 ## 配置
 
@@ -89,7 +91,7 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 
 默认情况下，如果连续五分钟没有传输进度，工具会停止导入。未完成的临时传输目录会保留在 `DCIM` 外部。重新连接并解锁 iPhone 后，可以重新启动导入，必要时减少每批文件夹数。请在开始新的导入任务前完成或停止之前的任务。
 
-## 2. 比对并按拍摄年份备份到群晖 NAS
+## 2. 比对并按拍摄年份备份到 NAS 文件共享
 
 首先在 Windows 文件资源管理器中打开 `\\YOUR-NAS\photo`，如有需要，请输入 NAS 登录凭据。
 
