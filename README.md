@@ -59,6 +59,10 @@ Use `gui --tab backup` to open directly on the NAS Backup tab. Add `--help` or `
 
 Open `iosphotosync.bat` and select the **iPhone Import** tab. Use the **Language** menu to switch between English and Simplified Chinese. The interface and common activity messages update immediately.
 
+![iPhone Import tab with example DCIM folders](docs/screenshots/import-en.png)
+
+*Screenshots show example data.*
+
 1. Click **Refresh** if the DCIM folders have not appeared.
 2. Select all folders or clear the selection and check individual folders.
 3. Choose the destination folder. The default is the project's `DCIM` directory.
@@ -98,6 +102,8 @@ Open `\\YOUR-NAS\photo` in Windows Explorer first and authenticate if needed.
 ### NAS backup GUI
 
 Open `iosphotosync.bat` and select the **NAS Backup** tab. Choose the local DCIM source, the NAS share, and the comparison plan path. The shared **Language** menu switches both tabs between English and Simplified Chinese. The window runs one import, comparison or backup at a time to keep the local files consistent.
+
+![NAS Backup tab with example comparison results by year](docs/screenshots/backup-en.png)
 
 1. Click **Compare NAS** to scan the NAS and identify files with new SHA-256 content. This writes a reusable JSON comparison plan. The panel on the left summarizes the unique files and their sizes by year.
 2. Review the plan and click **Copy unique files** to upload those files to the corresponding year directories. Missing year directories are created automatically.

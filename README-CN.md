@@ -59,6 +59,10 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 
 双击 `iosphotosync.bat`，选择 **iPhone 导入** 标签页。通过 **语言 / Language** 菜单选择简体中文或 English，界面和常用导入日志会立即切换语言。
 
+![iPhone 导入标签页及示例 DCIM 文件夹](docs/screenshots/import-zh-CN.png)
+
+*截图使用示例数据。*
+
 1. 如果未显示 DCIM 文件夹，点击 **刷新**。
 2. 点击 **全选** 导入所有文件夹，或点击 **取消全选** 后勾选需要导入的文件夹。
 3. 选择保存位置，默认路径为项目目录下的 `DCIM` 文件夹。
@@ -98,6 +102,8 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 ### NAS 备份图形界面
 
 双击 `iosphotosync.bat` 并选择 **NAS 备份** 标签页，选择本地 DCIM 源目录、NAS 共享路径和比对计划路径。通过共享的 **语言 / Language** 菜单可以同时切换两个标签页的语言。每次执行一个导入、比对或备份任务，以避免在比对期间更改本地文件。
+
+![NAS 备份标签页及按年份统计的示例比对结果](docs/screenshots/backup-zh-CN.png)
 
 1. 点击 **比对 NAS**，扫描 NAS 并通过 SHA-256 内容哈希识别不重复的文件。比对完成后会生成可重复使用的 JSON 比对计划，左侧面板会按年份统计不重复文件的数量和大小。
 2. 查看比对计划，点击 **复制不重复文件**，将文件上传到对应的年份目录。如果年份目录不存在，工具会自动创建。
