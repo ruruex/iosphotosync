@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-本项目用于将通过 USB 连接到 Windows 的 iPhone 中的照片和视频导入电脑，然后将群晖 NAS 中尚不存在的文件备份到 NAS。项目提供 Windows PowerShell 图形界面和命令行工具，无需编译。
+本项目用于将通过 USB 连接到 Windows 的 iPhone 中的照片和视频导入电脑，然后将群晖 NAS 中尚不存在的文件备份到 NAS。项目通过统一的 `iosphotosync.ps1` 入口提供 Windows PowerShell 图形界面和命令行子命令，无需编译。
 
 ## 使用前准备
 
@@ -14,7 +14,7 @@
 
 ## 配置
 
-所有命令行脚本和图形界面均读取 `vars/MigrationConfig.json` 中的共享设置。`Get-MigrationConfig.ps1` 负责加载本地覆盖设置、验证配置，并将相对路径解析为项目目录下的完整路径。
+所有命令行脚本和图形界面均读取 `vars/MigrationConfig.json` 中的共享设置。`iosphotosync.ps1` 中的 `Get-MigrationConfig` 函数负责加载本地覆盖设置、验证配置，并将相对路径解析为项目目录下的完整路径。
 
 将 `vars/MigrationConfig.example.json` 复制为 `vars/MigrationConfig.local.json`，并填写自己的 NAS 共享路径。此本地 JSON 文件已被 Git 忽略，用于保存当前电脑和 NAS 的专属配置。
 
@@ -35,6 +35,25 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 
 如果之前已在项目根目录创建本地 JSON，请将其移动到 `vars/` 目录。照片目录和比对计划的相对路径仍以项目目录为基准。仅需填写希望覆盖的设置。`vars/MigrationConfig.json` 中列出了所有支持的配置项，包括手机设备名称、内部存储和 DCIM 文件夹名称、传输超时时间、比对计划路径和界面字体。命令行参数可以覆盖对应的默认配置。请通过 Windows 进行 NAS 登录认证，不要在项目文件中保存密码。
 
+## 命令行界面
+
+所有操作均通过一个脚本中的子命令和类似 argparse 的参数调用。在项目目录中打开 PowerShell 并执行以下命令。
+
+```powershell
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 --help
+```
+
+| 子命令 | 用途 |
+| --- | --- |
+| `import` | 通过 USB 导入 DCIM 文件夹 |
+| `list-folders` | 列出已连接 iPhone 的 DCIM 文件夹 |
+| `compare` | 只读比对 NAS 重复文件 |
+| `backup` | 将不重复文件复制到 NAS 年份目录 |
+| `import-gui` | 打开 iPhone 导入图形界面 |
+| `backup-gui` | 打开 NAS 备份图形界面 |
+
+在子命令后添加 `--help` 或 `-h` 可以查看支持的参数。参数支持 `--名称 值` 或 `--名称=值` 格式，可以重复使用 `--folder` 参数来选择多个文件夹。
+
 ## 1. 从 iPhone 导入照片和视频
 
 双击 `Import-iPhoneDCIM-GUI.bat` 启动图形界面。通过 **语言 / Language** 菜单选择简体中文或 English，界面和常用导入日志会立即切换语言。
@@ -52,13 +71,13 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 双击 `Import-iPhoneDCIM.bat`，或在项目目录中打开 PowerShell 并执行以下命令。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Import-iPhoneDCIM.ps1 -BatchSize 6
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 import --batch-size 6
 ```
 
-如果需要从已有的 PowerShell 会话中导入指定文件夹，请填写它们的准确名称。
+可以通过 `list-folders` 查看可用的文件夹名称。若需要从已有的 PowerShell 会话中导入指定文件夹，请通过 `--folder` 分别指定文件夹名称。
 
 ```powershell
-& .\Import-iPhoneDCIM.ps1 -FolderNames @('100APPLE', '101APPLE')
+& .\iosphotosync.ps1 import --folder '100APPLE' --folder '101APPLE'
 ```
 
 ### 继续之前的导入
@@ -90,25 +109,25 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Import-iPhoneDCIM
 在项目目录中生成只读比对计划。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Backup-iPhone.ps1 `
-    -ReportPath .\NAS-Compare-Plan.json
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 compare `
+    --report-path .\NAS-Compare-Plan.json
 ```
 
 确认比对计划后，使用以下命令直接备份不重复的文件，无需重新扫描整个 NAS。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Backup-iPhone.ps1 `
-    -PreviewReport .\NAS-Compare-Plan.json -Copy
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+    --plan .\NAS-Compare-Plan.json
 ```
 
-如果在生成计划后，本地源目录或 NAS 中的文件发生了变化，请重新进行比对。复制前会检查 JSON 计划中的源文件哈希值。之前生成的文本预览文件（如 `NAS-Compare-Preview.txt`）也可以在预览模式下通过同时指定 `-PreviewReport` 和 `-ReportPath` 转换为按年份分类的 JSON 计划。
+如果在生成计划后，本地源目录或 NAS 中的文件发生了变化，请重新进行比对。复制前会检查 JSON 计划中的源文件哈希值。之前生成的文本预览文件（如 `NAS-Compare-Preview.txt`）也可以在预览模式下通过同时指定 `--preview-report` 和 `--report-path` 转换为按年份分类的 JSON 计划。
 
 也可以在一个步骤内完成比对和复制，或者指定不同的本地源目录。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Backup-iPhone.ps1 `
-    -Source 'D:\Photo-Staging\DCIM' `
-    -Nas '\\YOUR-NAS\photo' -Copy
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+    --source 'D:\Photo-Staging\DCIM' `
+    --nas '\\YOUR-NAS\photo'
 ```
 
 ### 文件去重与拍摄日期
@@ -130,15 +149,11 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Backup-iPhone.ps1
 
 | 文件 | 用途 |
 | --- | --- |
+| `iosphotosync.ps1` | 统一的命令行、配置、USB 导入、NAS 备份和两个图形界面 |
 | `Import-iPhoneDCIM-GUI.bat` | 启动文件夹选择图形界面 |
-| `Import-iPhoneDCIM-GUI.ps1` | Windows Forms 图形界面和后台导入进程 |
 | `Import-iPhoneDCIM.bat` | 在新窗口中启动命令行导入工具 |
-| `Import-iPhoneDCIM.ps1` | USB 导入、分批传输、文件验证和断点续传逻辑 |
 | `Backup-iPhone-GUI.bat` | 启动 NAS 比对和按年份备份图形界面 |
-| `Backup-iPhone-GUI.ps1` | 比对计划、年份统计和备份进度界面 |
-| `Backup-iPhone.ps1` | SHA-256 文件去重和按年份备份验证 |
 | `vars/MigrationConfig.json` | 共享的可移植默认配置 |
-| `Get-MigrationConfig.ps1` | 加载并验证共享设置及本地覆盖配置 |
 | `vars/MigrationConfig.example.json` | 不含个人信息的本地配置示例 |
 | `DCIM/.gitkeep` | 在 Git 中保留空的目标文件夹 |
 
