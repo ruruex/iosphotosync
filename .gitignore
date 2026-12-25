@@ -14,3 +14,4 @@
 # Machine-specific settings and private NAS address.
 /MigrationConfig.local.psd1
 /MigrationConfig.local.json
+/vars/MigrationConfig.local.json

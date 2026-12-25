@@ -13,7 +13,7 @@ $config = & (Join-Path $PSScriptRoot 'Get-MigrationConfig.ps1')
 if (-not $PSBoundParameters.ContainsKey('Source')) { $Source = $config.DcimDirectory }
 if (-not $PSBoundParameters.ContainsKey('Nas')) { $Nas = $config.NasShare }
 if ([string]::IsNullOrWhiteSpace($Nas)) {
-    throw 'Set NasShare in MigrationConfig.local.json or supply -Nas before running the backup.'
+    throw 'Set NasShare in vars/MigrationConfig.local.json or supply -Nas before running the backup.'
 }
 $sourceRoot = (Get-Item -LiteralPath $Source).FullName.TrimEnd('\')
 $nasRoot = (Get-Item -LiteralPath $Nas).FullName.TrimEnd('\')

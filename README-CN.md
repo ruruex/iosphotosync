@@ -14,12 +14,12 @@
 
 ## 配置
 
-所有命令行脚本和图形界面均读取 `MigrationConfig.json` 中的共享设置。`Get-MigrationConfig.ps1` 负责加载本地覆盖设置、验证配置，并将相对路径解析为项目目录下的完整路径。
+所有命令行脚本和图形界面均读取 `vars/MigrationConfig.json` 中的共享设置。`Get-MigrationConfig.ps1` 负责加载本地覆盖设置、验证配置，并将相对路径解析为项目目录下的完整路径。
 
-将 `MigrationConfig.example.json` 复制为 `MigrationConfig.local.json`，并填写自己的 NAS 共享路径。此本地 JSON 文件已被 Git 忽略，用于保存当前电脑和 NAS 的专属配置。
+将 `vars/MigrationConfig.example.json` 复制为 `vars/MigrationConfig.local.json`，并填写自己的 NAS 共享路径。此本地 JSON 文件已被 Git 忽略，用于保存当前电脑和 NAS 的专属配置。
 
 ```powershell
-Copy-Item .\MigrationConfig.example.json .\MigrationConfig.local.json
+Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 ```
 
 编辑本地 JSON 文件，例如：
@@ -33,7 +33,7 @@ Copy-Item .\MigrationConfig.example.json .\MigrationConfig.local.json
 }
 ```
 
-仅需填写希望覆盖的设置。`MigrationConfig.json` 中列出了所有支持的配置项，包括手机设备名称、内部存储和 DCIM 文件夹名称、传输超时时间、比对计划路径和界面字体。命令行参数可以覆盖对应的默认配置。请通过 Windows 进行 NAS 登录认证，不要在项目文件中保存密码。
+如果之前已在项目根目录创建本地 JSON，请将其移动到 `vars/` 目录。照片目录和比对计划的相对路径仍以项目目录为基准。仅需填写希望覆盖的设置。`vars/MigrationConfig.json` 中列出了所有支持的配置项，包括手机设备名称、内部存储和 DCIM 文件夹名称、传输超时时间、比对计划路径和界面字体。命令行参数可以覆盖对应的默认配置。请通过 Windows 进行 NAS 登录认证，不要在项目文件中保存密码。
 
 ## 1. 从 iPhone 导入照片和视频
 
@@ -137,9 +137,9 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\Backup-iPhone.ps1
 | `Backup-iPhone-GUI.bat` | 启动 NAS 比对和按年份备份图形界面 |
 | `Backup-iPhone-GUI.ps1` | 比对计划、年份统计和备份进度界面 |
 | `Backup-iPhone.ps1` | SHA-256 文件去重和按年份备份验证 |
-| `MigrationConfig.json` | 共享的可移植默认配置 |
+| `vars/MigrationConfig.json` | 共享的可移植默认配置 |
 | `Get-MigrationConfig.ps1` | 加载并验证共享设置及本地覆盖配置 |
-| `MigrationConfig.example.json` | 不含个人信息的本地配置示例 |
+| `vars/MigrationConfig.example.json` | 不含个人信息的本地配置示例 |
 | `DCIM/.gitkeep` | 在 Git 中保留空的目标文件夹 |
 
 Git 会忽略本地专属配置、已导入的照片和视频、临时传输目录、保留冲突文件的目录以及生成的 NAS 比对计划和报告。自定义照片目录及报告路径应存放在项目目录之外，或加入 `.gitignore`。`DCIM` 中仅保留 `.gitkeep` 占位文件。

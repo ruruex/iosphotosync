@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$LocalConfigPath = (Join-Path $PSScriptRoot 'MigrationConfig.local.json')
+    [string]$LocalConfigPath = (Join-Path (Join-Path $PSScriptRoot 'vars') 'MigrationConfig.local.json')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,10 +11,17 @@ function Read-SettingsObject([string]$Path) {
     return $data
 }
 
-$defaults = Read-SettingsObject (Join-Path $PSScriptRoot 'MigrationConfig.json')
+$defaults = Read-SettingsObject (Join-Path (Join-Path $PSScriptRoot 'vars') 'MigrationConfig.json')
 $settings = @{}
 foreach ($property in $defaults.PSObject.Properties) {
     $settings[$property.Name] = $property.Value
+}
+
+# Existing installations may still have an ignored root-level override.
+# Prefer vars/ and use the legacy location only when no new override exists.
+if (-not $PSBoundParameters.ContainsKey('LocalConfigPath') -and -not (Test-Path -LiteralPath $LocalConfigPath -PathType Leaf)) {
+    $legacyLocalConfigPath = Join-Path $PSScriptRoot 'MigrationConfig.local.json'
+    if (Test-Path -LiteralPath $legacyLocalConfigPath -PathType Leaf) { $LocalConfigPath = $legacyLocalConfigPath }
 }
 
 if (Test-Path -LiteralPath $LocalConfigPath -PathType Leaf) {

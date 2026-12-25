@@ -14,12 +14,12 @@ This project imports photos and videos from an iPhone connected to Windows by US
 
 ## Configuration
 
-All command-line scripts and GUIs read the shared settings in `MigrationConfig.json`. The `Get-MigrationConfig.ps1` loader merges the optional local overrides, validates the settings, and resolves relative paths from the project directory.
+All command-line scripts and GUIs read the shared settings in `vars/MigrationConfig.json`. The `Get-MigrationConfig.ps1` loader merges the optional local overrides, validates the settings, and resolves relative paths from the project directory.
 
-Copy `MigrationConfig.example.json` to `MigrationConfig.local.json` and set your own NAS share. The local JSON file is excluded from Git and holds machine-specific settings.
+Copy `vars/MigrationConfig.example.json` to `vars/MigrationConfig.local.json` and set your own NAS share. The local JSON file is excluded from Git and holds machine-specific settings.
 
 ```powershell
-Copy-Item .\MigrationConfig.example.json .\MigrationConfig.local.json
+Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 ```
 
 Edit the local JSON file with your values, for example:
@@ -33,7 +33,7 @@ Edit the local JSON file with your values, for example:
 }
 ```
 
-Only include the values you want to override. See `MigrationConfig.json` for all supported settings, including the phone device name, storage and DCIM folder names, stall timeout, plan path and interface fonts. Command-line arguments override their corresponding configuration defaults. Use Windows authentication for the NAS and keep passwords out of the project files.
+For an existing installation, move the earlier root-level local JSON into `vars/`. Relative media and plan paths still resolve from the project directory. Only include the values you want to override. See `vars/MigrationConfig.json` for all supported settings, including the phone device name, storage and DCIM folder names, stall timeout, plan path and interface fonts. Command-line arguments override their corresponding configuration defaults. Use Windows authentication for the NAS and keep passwords out of the project files.
 
 ## 1. Import from the iPhone
 
@@ -137,9 +137,9 @@ Hash matching detects byte-identical files. Photos or videos converted to a diff
 | `Backup-iPhone-GUI.bat` | Launch the NAS comparison and year-based backup GUI |
 | `Backup-iPhone-GUI.ps1` | GUI for comparison plans, year summaries and backup progress |
 | `Backup-iPhone.ps1` | SHA-256 duplicate detection and verified year-based NAS backup |
-| `MigrationConfig.json` | Shared portable configuration defaults |
+| `vars/MigrationConfig.json` | Shared portable configuration defaults |
 | `Get-MigrationConfig.ps1` | Loads and validates the shared defaults and private overrides |
-| `MigrationConfig.example.json` | Example local settings without personal information |
+| `vars/MigrationConfig.example.json` | Example local settings without personal information |
 | `DCIM/.gitkeep` | Empty destination folder placeholder for Git |
 
 Machine-specific local settings, imported media, temporary transfer directories, preserved conflict files, and generated NAS comparison plans and reports are excluded from Git. Keep custom media and report paths outside the repository or add them to `.gitignore`. Only the `DCIM/.gitkeep` placeholder is kept inside `DCIM`.
