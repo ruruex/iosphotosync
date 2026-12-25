@@ -11,7 +11,7 @@
 
 ## 快速开始
 
-1. [下载项目 ZIP 压缩包](https://github.com/ruruex/iosphotosync/archive/refs/heads/main.zip)，解压到有足够照片和视频存储空间的文件夹。
+1. [下载项目 ZIP 压缩包](https://github.com/ruruex/iosphotosync/releases/latest/download/iosphotosync.zip)，解压到有足够照片和视频存储空间的文件夹。
 2. 双击 `iosphotosync.bat` 启动应用。它使用 Windows 自带的 PowerShell 5.1 和 .NET Framework，无需编译。
 3. 使用 USB 数据线连接 iPhone，解锁并信任此电脑。在 iPhone 上选择 **设置 > 照片 > 传输到 Mac 或 PC > 保留原片**。
 

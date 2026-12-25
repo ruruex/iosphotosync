@@ -11,7 +11,7 @@ A simple, single-purpose Windows tool for importing iPhone photos and videos ove
 
 ## Getting started
 
-1. [Download the project ZIP](https://github.com/ruruex/iosphotosync/archive/refs/heads/main.zip) and extract it to a folder with enough space for your photos and videos.
+1. [Download the project ZIP](https://github.com/ruruex/iosphotosync/releases/latest/download/iosphotosync.zip) and extract it to a folder with enough space for your photos and videos.
 2. Double-click `iosphotosync.bat` to open the app. It uses Windows PowerShell 5.1 and .NET Framework, which are included in Windows. No compilation is required.
 3. Connect your iPhone by USB, unlock it and trust the computer. On the iPhone, choose **Settings > Photos > Transfer to Mac or PC > Keep Originals**.
 
