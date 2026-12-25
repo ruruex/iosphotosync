@@ -1,0 +1,2 @@
+# Keep Windows batch launchers in CRLF format on checkout.
+*.bat text eol=crlf

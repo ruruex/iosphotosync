@@ -1,0 +1,16 @@
+# Keep the DCIM directory placeholder but exclude imported personal media.
+/DCIM/*
+!/DCIM/.gitkeep
+
+# Temporary and preserved files created during USB imports.
+/.iphone-transfer-*/
+/iPhone-Import-Conflicts-*/
+
+# NAS comparison report contains imported media filenames.
+/NAS-Compare-Preview.txt
+/NAS-Compare-Plan.json
+/NAS-Backup-Result.txt
+
+# Machine-specific settings and private NAS address.
+/MigrationConfig.local.psd1
+/MigrationConfig.local.json
