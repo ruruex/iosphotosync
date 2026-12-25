@@ -47,7 +47,7 @@ function Get-MigrationConfig {
         }
     }
 
-    foreach ($key in @('DcimDirectory', 'PlanPath')) {
+    foreach ($key in @('DcimDirectory', 'PlanPath', 'CompareResultPath', 'BackupResultPath')) {
         $path = [string]$settings[$key]
         if ([string]::IsNullOrWhiteSpace($path)) { throw "$key must contain a valid path." }
         if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path $PSScriptRoot $path }
@@ -350,6 +350,7 @@ function Invoke-NasBackup {
         [switch]$Copy,
         [string]$PreviewReport,
         [string]$ReportPath,
+        [string]$ResultPath,
         [string]$StopFile
     )
 
@@ -357,6 +358,23 @@ function Invoke-NasBackup {
     $config = Get-MigrationConfig
     if (-not $PSBoundParameters.ContainsKey('Source')) { $Source = $config.DcimDirectory }
     if (-not $PSBoundParameters.ContainsKey('Nas')) { $Nas = $config.NasShare }
+    if (-not $Copy -and -not $PSBoundParameters.ContainsKey('ReportPath')) { $ReportPath = $config.PlanPath }
+    if (-not $PSBoundParameters.ContainsKey('ResultPath')) {
+        $ResultPath = if ($Copy) { $config.BackupResultPath } else { $config.CompareResultPath }
+    }
+    $ResultPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ResultPath)
+    if (Test-Path -LiteralPath $ResultPath -PathType Container) { throw 'The result report path must be a file.' }
+    if (-not $Copy -and $ReportPath) {
+        $ReportPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ReportPath)
+        if (Test-Path -LiteralPath $ReportPath -PathType Container) { throw 'The comparison plan path must be a file.' }
+        if ($ReportPath -eq $ResultPath) { throw 'The comparison plan and result report must use different paths.' }
+    }
+    if ($PreviewReport) {
+        $previewPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PreviewReport)
+        if ($previewPath -eq $ResultPath -and ($Copy -or [IO.Path]::GetExtension($previewPath) -eq '.json')) {
+            throw 'The result report must not overwrite the input comparison plan.'
+        }
+    }
     if ([string]::IsNullOrWhiteSpace($Nas)) {
         throw 'Set NasShare in vars/MigrationConfig.local.json or supply --nas before running the backup.'
     }
@@ -522,135 +540,171 @@ function Invoke-NasBackup {
         return $entries
     }
 
-    $known = @{}
-    $expected = @{}
-    if ($PreviewReport) {
-        $entries = @(Read-Preview $PreviewReport)
-        $files = @(foreach ($entry in $entries) {
-            $relative = [string]$entry.RelativePath
-            if ([IO.Path]::IsPathRooted($relative)) { throw "Invalid relative path in preview: $relative" }
-            $path = [IO.Path]::GetFullPath((Join-Path $sourceRoot $relative))
-            if (-not $path.StartsWith($sourceRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Preview path is outside the source directory.' }
-            if ($expected.ContainsKey($path)) { throw "Repeated source file in comparison plan: $relative" }
-            $file = Get-Item -LiteralPath $path
-            if ($file.PSIsContainer -or $file.Extension -notin $extensions) { throw "Invalid backup file: $relative" }
-            $expected[$path] = $entry
-            $file
-        })
-        Write-Host "Using completed comparison: $($files.Count) unique-file candidates."
-    } else {
-        $files = @(Get-ChildItem -LiteralPath $sourceRoot -File -Recurse -Force | Where-Object { $_.Extension -in $extensions })
-        if ($files.Count -eq 0) { throw "No photos or videos found in $sourceRoot." }
-        $sizes = @{}
-        foreach ($file in $files) { $sizes[$file.Length] = $true }
-        $scanned = 0
-        $hashed = 0
-        $lastLog = [DateTime]::UtcNow
-        Write-Host 'Scanning NAS for files of matching sizes...'
-        Get-NasFiles $nasRoot | ForEach-Object {
-            $scanned++
-            if ($sizes.ContainsKey($_.Length)) {
-                $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-                $known[$hash] = $true
-                $hashed++
-            }
-            if (([DateTime]::UtcNow - $lastLog).TotalSeconds -ge 15) {
-                Write-Host "NAS scan: $scanned files checked, $hashed matching-size files hashed."
-                $lastLog = [DateTime]::UtcNow
-            }
-        }
-        Write-Host "NAS scan complete. $scanned files checked, $hashed files hashed."
+    function New-OutputTempPath([string]$Path) {
+        $parent = Split-Path -Parent $Path
+        [IO.Directory]::CreateDirectory($parent) | Out-Null
+        $name = '.' + [IO.Path]::GetFileName($Path) + '.' + [guid]::NewGuid().ToString('N') + '.partial'
+        return Join-Path $parent $name
     }
 
-    $duplicates = 0
-    $new = 0
-    $processed = 0
-    $newBytes = 0L
-    $reserved = @{}
-    $yearCounts = @{}
-    $dateSources = @{}
-    $renamed = 0
-    $planFiles = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($file in $files) {
-        Assert-NotStopped
-        $processed++
-        if ($processed % 100 -eq 0) { Write-Host "Progress: $processed/$($files.Count) files checked." }
-        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-        $relative = $file.FullName.Substring($sourceRoot.Length).TrimStart('\')
-        $entry = $expected[$file.FullName]
-        if ($entry -and $entry.Hash -and $entry.Hash -ne $hash) {
-            throw "Source file changed since the comparison: $relative. Run a fresh comparison."
-        }
-        if ($known.ContainsKey($hash)) {
-            $duplicates++
-            continue
-        }
+    function Write-NasResult([string]$Message) {
+        $resultWriter.WriteLine($Message)
+        Write-Host $Message
+    }
 
-        $date = if ($entry -and $entry.Hash -and $entry.Year) {
-            [pscustomobject]@{ Year = [int]$entry.Year; Basis = [string]$entry.DateSource }
-        } else { Get-CaptureYear $file $relative }
-        $year = [string]$date.Year
-        if ($year -notmatch '^\d{4}$' -or $date.Year -lt 1900 -or $date.Year -gt $currentYear + 1) {
-            throw "Could not determine a valid year for $relative."
-        }
-        $parent = Join-Path $nasRoot $year
-        $target = Join-Path $parent $file.Name
-        $suffix = 0
-        $alreadyPresent = $false
-        while ($reserved.ContainsKey($target) -or (Test-Path -LiteralPath $target)) {
-            if (-not $reserved.ContainsKey($target) -and [IO.File]::Exists($target)) {
-                $existing = Get-Item -LiteralPath $target
-                if ($existing.Length -eq $file.Length -and (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -eq $hash) {
-                    $alreadyPresent = $true
-                    break
-                }
-            }
-            $suffix++
-            $target = Join-Path $parent ('{0}_{1}{2}' -f $file.BaseName, $suffix, $file.Extension)
-        }
-        if ($alreadyPresent) {
-            $known[$hash] = $true
-            $duplicates++
-            continue
-        }
-        if ($suffix -gt 0) { $renamed++ }
-
-        if ($Copy) {
-            [IO.Directory]::CreateDirectory($parent) | Out-Null
-            $temp = Join-Path $parent ('.iphone-import-' + [guid]::NewGuid().ToString('N') + '.partial')
-            try {
-                [IO.File]::Copy($file.FullName, $temp, $false)
-                if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $hash) {
-                    throw "Copy verification failed for $relative"
-                }
-                [IO.File]::Move($temp, $target)
-                Write-Host "Copied $relative -> $target"
-            } finally {
-                if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
-            }
+    $resultTemp = New-OutputTempPath $ResultPath
+    $resultWriter = [IO.StreamWriter]::new($resultTemp, $false, [Text.UTF8Encoding]::new($false))
+    $resultWriter.AutoFlush = $true
+    $completed = $false
+    try {
+        $known = @{}
+        $expected = @{}
+        if ($PreviewReport) {
+            $entries = @(Read-Preview $PreviewReport)
+            $files = @(foreach ($entry in $entries) {
+                $relative = [string]$entry.RelativePath
+                if ([IO.Path]::IsPathRooted($relative)) { throw "Invalid relative path in preview: $relative" }
+                $path = [IO.Path]::GetFullPath((Join-Path $sourceRoot $relative))
+                if (-not $path.StartsWith($sourceRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Preview path is outside the source directory.' }
+                if ($expected.ContainsKey($path)) { throw "Repeated source file in comparison plan: $relative" }
+                $file = Get-Item -LiteralPath $path
+                if ($file.PSIsContainer -or $file.Extension -notin $extensions) { throw "Invalid backup file: $relative" }
+                $expected[$path] = $entry
+                $file
+            })
+            Write-NasResult "Using completed comparison: $($files.Count) unique-file candidates."
         } else {
-            Write-Host "Would copy $relative -> $target"
-            $planFiles.Add([pscustomobject]@{ RelativePath = $relative; Hash = $hash; Length = $file.Length; Year = [int]$year; DateSource = $date.Basis; Target = $target })
+            $files = @(Get-ChildItem -LiteralPath $sourceRoot -File -Recurse -Force | Where-Object { $_.Extension -in $extensions })
+            if ($files.Count -eq 0) { throw "No photos or videos found in $sourceRoot." }
+            $sizes = @{}
+            foreach ($file in $files) { $sizes[$file.Length] = $true }
+            $scanned = 0
+            $hashed = 0
+            $lastLog = [DateTime]::UtcNow
+            Write-NasResult 'Scanning NAS for files of matching sizes...'
+            Get-NasFiles $nasRoot | ForEach-Object {
+                $scanned++
+                if ($sizes.ContainsKey($_.Length)) {
+                    $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                    $known[$hash] = $true
+                    $hashed++
+                }
+                if (([DateTime]::UtcNow - $lastLog).TotalSeconds -ge 15) {
+                    Write-NasResult "NAS scan: $scanned files checked, $hashed matching-size files hashed."
+                    $lastLog = [DateTime]::UtcNow
+                }
+            }
+            Write-NasResult "NAS scan complete. $scanned files checked, $hashed files hashed."
         }
-        $reserved[$target] = $true
-        $known[$hash] = $true
-        $new++
-        $newBytes += $file.Length
-        $yearCounts[$year] = 1 + [int]$yearCounts[$year]
-        $dateSources[$date.Basis] = 1 + [int]$dateSources[$date.Basis]
-    }
 
-    Write-Host "Compared: $($files.Count) | Duplicates: $duplicates | New: $new"
-    Write-Host "Unique data: $([Math]::Round($newBytes / 1GB, 2)) GiB; filename conflicts resolved: $renamed"
-    foreach ($year in @($yearCounts.Keys | Sort-Object)) { Write-Host "Year $year : $($yearCounts[$year]) files" }
-    foreach ($basis in @($dateSources.Keys | Sort-Object)) { Write-Host "Date source $basis : $($dateSources[$basis]) files" }
-    if (-not $Copy) {
-        if ($ReportPath) {
-            $plan = [pscustomobject]@{ Version = 1; Source = $sourceRoot; Nas = $nasRoot; CreatedUtc = [DateTime]::UtcNow.ToString('o'); Compared = $files.Count; Duplicates = $duplicates; New = $new; Bytes = $newBytes; Files = @($planFiles.ToArray()) }
-            $plan | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
-            Write-Host "Comparison plan saved: $ReportPath"
+        $duplicates = 0
+        $new = 0
+        $processed = 0
+        $newBytes = 0L
+        $reserved = @{}
+        $yearCounts = @{}
+        $dateSources = @{}
+        $renamed = 0
+        $planFiles = New-Object 'System.Collections.Generic.List[object]'
+        foreach ($file in $files) {
+            Assert-NotStopped
+            $processed++
+            if ($processed % 100 -eq 0) { Write-NasResult "Progress: $processed/$($files.Count) files checked." }
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            $relative = $file.FullName.Substring($sourceRoot.Length).TrimStart('\')
+            $entry = $expected[$file.FullName]
+            if ($entry -and $entry.Hash -and $entry.Hash -ne $hash) {
+                throw "Source file changed since the comparison: $relative. Run a fresh comparison."
+            }
+            if ($known.ContainsKey($hash)) {
+                $duplicates++
+                continue
+            }
+
+            $date = if ($entry -and $entry.Hash -and $entry.Year) {
+                [pscustomobject]@{ Year = [int]$entry.Year; Basis = [string]$entry.DateSource }
+            } else { Get-CaptureYear $file $relative }
+            $year = [string]$date.Year
+            if ($year -notmatch '^\d{4}$' -or $date.Year -lt 1900 -or $date.Year -gt $currentYear + 1) {
+                throw "Could not determine a valid year for $relative."
+            }
+            $parent = Join-Path $nasRoot $year
+            $target = Join-Path $parent $file.Name
+            $suffix = 0
+            $alreadyPresent = $false
+            while ($reserved.ContainsKey($target) -or (Test-Path -LiteralPath $target)) {
+                if (-not $reserved.ContainsKey($target) -and [IO.File]::Exists($target)) {
+                    $existing = Get-Item -LiteralPath $target
+                    if ($existing.Length -eq $file.Length -and (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -eq $hash) {
+                        $alreadyPresent = $true
+                        break
+                    }
+                }
+                $suffix++
+                $target = Join-Path $parent ('{0}_{1}{2}' -f $file.BaseName, $suffix, $file.Extension)
+            }
+            if ($alreadyPresent) {
+                $known[$hash] = $true
+                $duplicates++
+                continue
+            }
+            if ($suffix -gt 0) { $renamed++ }
+
+            if ($Copy) {
+                [IO.Directory]::CreateDirectory($parent) | Out-Null
+                $temp = Join-Path $parent ('.iphone-import-' + [guid]::NewGuid().ToString('N') + '.partial')
+                try {
+                    [IO.File]::Copy($file.FullName, $temp, $false)
+                    if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $hash) {
+                        throw "Copy verification failed for $relative"
+                    }
+                    [IO.File]::Move($temp, $target)
+                    Write-NasResult "Copied $relative -> $target"
+                } finally {
+                    if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+                }
+            } else {
+                Write-NasResult "Would copy $relative -> $target"
+                $planFiles.Add([pscustomobject]@{ RelativePath = $relative; Hash = $hash; Length = $file.Length; Year = [int]$year; DateSource = $date.Basis; Target = $target })
+            }
+            $reserved[$target] = $true
+            $known[$hash] = $true
+            $new++
+            $newBytes += $file.Length
+            $yearCounts[$year] = 1 + [int]$yearCounts[$year]
+            $dateSources[$date.Basis] = 1 + [int]$dateSources[$date.Basis]
         }
-        Write-Host 'Preview only. Use the backup command to copy the unique files.'
+
+        Write-NasResult "Compared: $($files.Count) | Duplicates: $duplicates | New: $new"
+        Write-NasResult "Unique data: $([Math]::Round($newBytes / 1GB, 2)) GiB; filename conflicts resolved: $renamed"
+        foreach ($year in @($yearCounts.Keys | Sort-Object)) { Write-NasResult "Year $year : $($yearCounts[$year]) files" }
+        foreach ($basis in @($dateSources.Keys | Sort-Object)) { Write-NasResult "Date source $basis : $($dateSources[$basis]) files" }
+        if (-not $Copy) {
+            if ($ReportPath) {
+                $plan = [pscustomobject]@{ Version = 1; Source = $sourceRoot; Nas = $nasRoot; CreatedUtc = [DateTime]::UtcNow.ToString('o'); Compared = $files.Count; Duplicates = $duplicates; New = $new; Bytes = $newBytes; Files = @($planFiles.ToArray()) }
+                $planTemp = New-OutputTempPath $ReportPath
+                try {
+                    $plan | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $planTemp -Encoding UTF8
+                    Move-Item -LiteralPath $planTemp -Destination $ReportPath -Force
+                } finally {
+                    if ([IO.File]::Exists($planTemp)) { [IO.File]::Delete($planTemp) }
+                }
+                Write-NasResult "Comparison plan saved: $ReportPath"
+            }
+            Write-NasResult 'Preview only. Use the backup command to copy the unique files.'
+        }
+        $completed = $true
+    } catch {
+        $resultWriter.WriteLine('ERROR: ' + $_.Exception.Message)
+        throw
+    } finally {
+        $resultWriter.Dispose()
+        if ($completed) {
+            Move-Item -LiteralPath $resultTemp -Destination $ResultPath -Force
+            Write-Host "Result report saved: $ResultPath"
+        } else {
+            Write-Warning "Incomplete result log retained: $resultTemp"
+        }
     }
 }
 
@@ -754,6 +808,8 @@ function Show-PhotoSyncGui {
         @{ Pattern='^Year ([0-9]+) : ([0-9]+) files$'; Replacement='年份 $1：$2 个文件' },
         @{ Pattern='^Unique data: (.+) GiB; filename conflicts resolved: ([0-9]+)$'; Replacement='不重复数据：$1 GiB；已解决 $2 个文件名冲突' },
         @{ Pattern='^Comparison plan saved: (.+)$'; Replacement='比对计划已保存：$1' },
+        @{ Pattern='^Result report saved: (.+)$'; Replacement='结果报告已保存：$1' },
+        @{ Pattern='^WARNING: Incomplete result log retained: (.+)$'; Replacement='警告：未完成的结果日志已保留：$1' },
         @{ Pattern='^Operation failed \(exit code ([0-9]+)\)\.$'; Replacement='操作失败（退出代码 $1）。' },
         @{ Pattern='^ERROR: (.+)$'; Replacement='错误：$1' },
         @{ Pattern='^WARNING: (.+)$'; Replacement='警告：$1' }
@@ -1283,7 +1339,6 @@ function Show-PhotoSyncGui {
                 $source = [IO.Path]::GetFullPath($backup.Source.Text.Trim())
                 $nas = $backup.Nas.Text.Trim()
                 $plan = [IO.Path]::GetFullPath($backup.PlanPath.Text.Trim())
-                if (-not [IO.Directory]::Exists((Split-Path -Parent $plan))) { throw 'The comparison plan directory does not exist.' }
                 if ($Mode -eq 'backup' -and $null -eq $backup.Plan) { throw 'Run a comparison or load a matching plan first.' }
                 $arguments = "--source $(Quote-PS $source) --nas $(Quote-PS $nas) --stop-file $(Quote-PS $state.StopFile)"
                 if ($Mode -eq 'compare') { $arguments += " --report-path $(Quote-PS $plan)" } else { $arguments += " --preview-report $(Quote-PS $plan)" }
@@ -1454,7 +1509,8 @@ try {
     $backup.PlanBrowse.Add_Click({
         $dialog = New-Object Windows.Forms.OpenFileDialog
         $dialog.Filter = 'Comparison plan (*.json)|*.json'
-        $dialog.InitialDirectory = $PSScriptRoot
+        $planDirectory = Split-Path -Parent $config.PlanPath
+        if ([IO.Directory]::Exists($planDirectory)) { $dialog.InitialDirectory = $planDirectory }
         if ($dialog.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) { $backup.PlanPath.Text = $dialog.FileName; Refresh-Plan }
         $dialog.Dispose()
     })
@@ -1575,6 +1631,7 @@ function Get-CliCommands {
         (New-CliOption @('--source', '-s') Source String 'Local DCIM source directory.' PATH),
         (New-CliOption @('--nas', '-n') Nas String 'NAS share or destination directory.' PATH),
         (New-CliOption @('--preview-report', '--plan', '-p') PreviewReport String 'Reuse an existing comparison plan or preview report.' PATH),
+        (New-CliOption @('--result-path') ResultPath String 'Save the text result report to a custom path.' PATH),
         (New-CliOption @('--stop-file') StopFile String 'Stop at a safe file boundary when this file appears.' PATH)
     )
     $guiOptions = @((New-CliOption @('--validate-only') ValidateOnly Flag 'Initialize the GUI and run read-only validation.' -Hidden))
@@ -1582,7 +1639,7 @@ function Get-CliCommands {
         'import' = @{ Summary = 'Import selected iPhone DCIM folders over USB.'; Options = $importOptions }
         'list-folders' = @{ Summary = 'List DCIM folders on the connected iPhone.'; Options = $folderOptions }
         'compare' = @{ Summary = 'Compare local media against the NAS without copying.'; Options = $nasOptions + @(
-            (New-CliOption @('--report-path', '--report', '-r') ReportPath String 'Save a reusable JSON comparison plan.' PATH)
+            (New-CliOption @('--report-path', '--report', '-r') ReportPath String 'Save a reusable JSON comparison plan (default: configured output path).' PATH)
         ) }
         'backup' = @{ Summary = 'Copy unique media into NAS capture-year directories.'; Options = $nasOptions }
         'gui' = @{ Summary = 'Open the combined iPhone import and NAS backup GUI.'; Options = $guiOptions + @((New-CliOption @('--tab') InitialTab String 'Open the import or backup tab.' TAB)) }

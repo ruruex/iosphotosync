@@ -33,7 +33,7 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 }
 ```
 
-如果之前已在项目根目录创建本地 JSON，请将其移动到 `vars/` 目录。照片目录和比对计划的相对路径仍以项目目录为基准。仅需填写希望覆盖的设置。`vars/MigrationConfig.json` 中列出了所有支持的配置项，包括手机设备名称、内部存储和 DCIM 文件夹名称、传输超时时间、比对计划路径和界面字体。命令行参数可以覆盖对应的默认配置。请通过 Windows 进行 NAS 登录认证，不要在项目文件中保存密码。
+如果之前已在项目根目录创建本地 JSON，请将其移动到 `vars/` 目录。照片目录和比对计划的相对路径仍以项目目录为基准。仅需填写希望覆盖的设置。`vars/MigrationConfig.json` 中列出了所有支持的配置项，包括手机设备名称、内部存储和 DCIM 文件夹名称、传输超时时间、比对计划和结果报告路径以及界面字体。命令行参数可以覆盖对应的默认配置。请通过 Windows 进行 NAS 登录认证，不要在项目文件中保存密码。
 
 ## 命令行界面
 
@@ -101,25 +101,25 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 2. 查看比对计划，点击 **复制不重复文件**，将文件上传到对应的年份目录。如果年份目录不存在，工具会自动创建。
 3. 在 **备份日志** 中查看进度。需要停止时点击 **当前文件后停止**，之后可以重新启动复制任务。
 
-默认源目录为项目目录下的 `DCIM` 文件夹，NAS 共享路径从本地配置文件读取，默认比对计划为 `NAS-Compare-Plan.json`。
+默认源目录为项目目录下的 `DCIM` 文件夹，NAS 共享路径从本地配置文件读取，默认比对计划为 `output/NAS-Compare-Plan.json`。
 
 ### 使用命令行备份
 
-在项目目录中生成只读比对计划。
+在项目目录中生成只读比对计划。默认将比对计划和文本结果保存到 `output/` 目录。
 
 ```powershell
 .\iosphotosync.bat compare `
-    --report-path .\NAS-Compare-Plan.json
+    --report-path .\output\NAS-Compare-Plan.json
 ```
 
 确认比对计划后，使用以下命令直接备份不重复的文件，无需重新扫描整个 NAS。
 
 ```powershell
 .\iosphotosync.bat backup `
-    --plan .\NAS-Compare-Plan.json
+    --plan .\output\NAS-Compare-Plan.json
 ```
 
-如果在生成计划后，本地源目录或 NAS 中的文件发生了变化，请重新进行比对。复制前会检查 JSON 计划中的源文件哈希值。之前生成的文本预览文件（如 `NAS-Compare-Preview.txt`）也可以在预览模式下通过同时指定 `--preview-report` 和 `--report-path` 转换为按年份分类的 JSON 计划。
+如果在生成计划后，本地源目录或 NAS 中的文件发生了变化，请重新进行比对。复制前会检查 JSON 计划中的源文件哈希值。之前生成的文本预览文件（如 `output/NAS-Compare-Preview.txt`）也可以在预览模式下通过同时指定 `--preview-report` 和 `--report-path` 转换为按年份分类的 JSON 计划。
 
 也可以在一个步骤内完成比对和复制，或者指定不同的本地源目录。
 
@@ -128,6 +128,14 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
     --source 'D:\Photo-Staging\DCIM' `
     --nas '\\YOUR-NAS\photo'
 ```
+
+### 输出文件
+
+- `output/NAS-Compare-Plan.json` 保存可重复使用的比对计划。
+- `output/NAS-Compare-Preview.txt` 保存最近一次成功完成的比对结果。
+- `output/NAS-Backup-Result.txt` 保存最近一次成功完成的备份结果。
+
+可以通过 `--report-path` 指定其他比对计划路径，或通过 `--result-path` 指定其他文本结果文件。默认路径在 `vars/MigrationConfig.json` 中配置。操作中断时会保留未完成的日志，同时保留上一次成功生成的结果报告。
 
 ### 文件去重与拍摄日期
 
@@ -153,5 +161,6 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 | `vars/MigrationConfig.json` | 共享的可移植默认配置 |
 | `vars/MigrationConfig.example.json` | 不含个人信息的本地配置示例 |
 | `DCIM/.gitkeep` | 在 Git 中保留空的目标文件夹 |
+| `output/.gitkeep` | NAS 比对及备份结果目录占位文件 |
 
-Git 会忽略本地专属配置、已导入的照片和视频、临时传输目录、保留冲突文件的目录以及生成的 NAS 比对计划和报告。自定义照片目录及报告路径应存放在项目目录之外，或加入 `.gitignore`。`DCIM` 中仅保留 `.gitkeep` 占位文件。
+Git 会忽略本地专属配置、已导入的照片和视频、临时传输目录、保留冲突文件的目录以及生成的 NAS 比对计划和报告。自定义照片目录及报告路径应存放在项目目录之外，或加入 `.gitignore`。`DCIM` 和 `output` 目录中仅跟踪 `.gitkeep` 占位文件。

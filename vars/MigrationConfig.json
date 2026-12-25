@@ -6,10 +6,12 @@
   "PhoneDcimName": "DCIM",
   "BatchSize": 6,
   "StallSeconds": 300,
-  "PlanPath": "NAS-Compare-Plan.json",
+  "PlanPath": "output/NAS-Compare-Plan.json",
   "Language": "en",
   "EnglishFont": "Segoe UI",
   "EnglishHeadingFont": "Segoe UI Semibold",
   "EnglishLogFont": "Consolas",
-  "ChineseFont": "Microsoft YaHei UI"
+  "ChineseFont": "Microsoft YaHei UI",
+  "CompareResultPath": "output/NAS-Compare-Preview.txt",
+  "BackupResultPath": "output/NAS-Backup-Result.txt"
 }

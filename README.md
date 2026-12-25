@@ -33,7 +33,7 @@ Edit the local JSON file with your values, for example:
 }
 ```
 
-For an existing installation, move the earlier root-level local JSON into `vars/`. Relative media and plan paths still resolve from the project directory. Only include the values you want to override. See `vars/MigrationConfig.json` for all supported settings, including the phone device name, storage and DCIM folder names, stall timeout, plan path and interface fonts. Command-line arguments override their corresponding configuration defaults. Use Windows authentication for the NAS and keep passwords out of the project files.
+For an existing installation, move the earlier root-level local JSON into `vars/`. Relative media and plan paths still resolve from the project directory. Only include the values you want to override. See `vars/MigrationConfig.json` for all supported settings, including the phone device name, storage and DCIM folder names, stall timeout, output report paths, plan path and interface fonts. Command-line arguments override their corresponding configuration defaults. Use Windows authentication for the NAS and keep passwords out of the project files.
 
 ## Command-line interface
 
@@ -101,25 +101,25 @@ Open `iosphotosync.bat` and select the **NAS Backup** tab. Choose the local DCIM
 2. Review the plan and click **Copy unique files** to upload those files to the corresponding year directories. Missing year directories are created automatically.
 3. View the transfer results in **Backup activity**. Use **Stop after file** to stop at a safe file boundary and start the copy again later.
 
-The default source is the project's `DCIM` directory, the NAS share comes from your local configuration, and the default comparison plan is `NAS-Compare-Plan.json`.
+The default source is the project's `DCIM` directory, the NAS share comes from your local configuration, and the default comparison plan is `output/NAS-Compare-Plan.json`.
 
 ### Command-line alternative
 
-Generate a read-only comparison plan from the project directory:
+Generate a read-only comparison plan from the project directory. By default the plan and text result are saved in `output/`:
 
 ```powershell
 .\iosphotosync.bat compare `
-    --report-path .\NAS-Compare-Plan.json
+    --report-path .\output\NAS-Compare-Plan.json
 ```
 
 After reviewing the plan, upload its unique files without repeating the entire NAS scan:
 
 ```powershell
 .\iosphotosync.bat backup `
-    --plan .\NAS-Compare-Plan.json
+    --plan .\output\NAS-Compare-Plan.json
 ```
 
-Use a fresh comparison if files have been added to or changed on the NAS or in the local source since the saved plan was generated. Source file hashes in the JSON plan are checked before copying. An earlier text preview such as `NAS-Compare-Preview.txt` can also be converted to a JSON year-based plan, using `--preview-report` together with `--report-path` in preview mode.
+Use a fresh comparison if files have been added to or changed on the NAS or in the local source since the saved plan was generated. Source file hashes in the JSON plan are checked before copying. An earlier text preview such as `output/NAS-Compare-Preview.txt` can also be converted to a JSON year-based plan, using `--preview-report` together with `--report-path` in preview mode.
 
 To compare and copy in one step or use a different source directory, run:
 
@@ -128,6 +128,14 @@ To compare and copy in one step or use a different source directory, run:
     --source 'D:\Photo-Staging\DCIM' `
     --nas '\\YOUR-NAS\photo'
 ```
+
+### Output files
+
+- `output/NAS-Compare-Plan.json` contains the reusable comparison plan.
+- `output/NAS-Compare-Preview.txt` records the latest successful comparison result.
+- `output/NAS-Backup-Result.txt` records the latest successful backup result.
+
+Use `--report-path` to choose a different comparison plan or `--result-path` to choose a different text result file. Their defaults are defined in `vars/MigrationConfig.json`. An interrupted operation retains its partial log and preserves the previous completed report.
 
 ### Comparison and capture dates
 
@@ -153,5 +161,6 @@ Hash matching detects byte-identical files. Photos or videos converted to a diff
 | `vars/MigrationConfig.json` | Shared portable configuration defaults |
 | `vars/MigrationConfig.example.json` | Example local settings without personal information |
 | `DCIM/.gitkeep` | Empty destination folder placeholder for Git |
+| `output/.gitkeep` | Placeholder for generated NAS comparison and backup results |
 
-Machine-specific local settings, imported media, temporary transfer directories, preserved conflict files, and generated NAS comparison plans and reports are excluded from Git. Keep custom media and report paths outside the repository or add them to `.gitignore`. Only the `DCIM/.gitkeep` placeholder is kept inside `DCIM`.
+Machine-specific local settings, imported media, temporary transfer directories, preserved conflict files, and generated NAS comparison plans and reports are excluded from Git. Keep custom media and report paths outside the repository or add them to `.gitignore`. Only the placeholder files `DCIM/.gitkeep` and `output/.gitkeep` are tracked inside their respective directories.

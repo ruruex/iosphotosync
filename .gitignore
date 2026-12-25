@@ -15,3 +15,7 @@
 /MigrationConfig.local.psd1
 /MigrationConfig.local.json
 /vars/MigrationConfig.local.json
+
+# Generated NAS plans and results may contain private media names.
+/output/*
+!/output/.gitkeep
