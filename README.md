@@ -2,7 +2,7 @@
 
 English | [简体中文](README-CN.md)
 
-This project imports photos and videos from an iPhone connected to Windows by USB, then backs up files that are missing from a Synology NAS. The single `iosphotosync.ps1` entry point provides both Windows PowerShell GUIs and command-line subcommands. It requires no compilation.
+This project imports photos and videos from an iPhone connected to Windows by USB, then backs up files that are missing from a Synology NAS. The single `iosphotosync.ps1` entry point provides one tabbed Windows PowerShell GUI and command-line subcommands. It requires no compilation.
 
 ## Prerequisites
 
@@ -37,10 +37,10 @@ For an existing installation, move the earlier root-level local JSON into `vars/
 
 ## Command-line interface
 
-All operations are available through one script with subcommands and argparse-style options. Open PowerShell in the project directory and run:
+Double-click `iosphotosync.bat` to open the combined GUI. The same launcher accepts argparse-style command-line subcommands. Open PowerShell in the project directory and run:
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 --help
+.\iosphotosync.bat --help
 ```
 
 | Command | Operation |
@@ -49,14 +49,13 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 | `list-folders` | List DCIM folders on the connected iPhone |
 | `compare` | Read-only NAS duplicate comparison |
 | `backup` | Copy unique files to NAS year directories |
-| `import-gui` | Open the iPhone import GUI |
-| `backup-gui` | Open the NAS backup GUI |
+| `gui` | Open the combined iPhone Import and NAS Backup window |
 
-Add `--help` or `-h` after a command to see its options. Options accept `--name value` or `--name=value`. A folder selection can use repeated `--folder` options.
+Use `gui --tab backup` to open directly on the NAS Backup tab. Add `--help` or `-h` after a command to see its options. Options accept `--name value` or `--name=value`. A folder selection can use repeated `--folder` options.
 
 ## 1. Import from the iPhone
 
-Open `Import-iPhoneDCIM-GUI.bat` to launch the GUI. Use the **Language** menu to switch between English and Simplified Chinese. The interface and common activity messages update immediately.
+Open `iosphotosync.bat` and select the **iPhone Import** tab. Use the **Language** menu to switch between English and Simplified Chinese. The interface and common activity messages update immediately.
 
 1. Click **Refresh** if the DCIM folders have not appeared.
 2. Select all folders or clear the selection and check individual folders.
@@ -68,16 +67,16 @@ The importer accesses the iPhone using the Windows Shell interface under `This P
 
 ### Command-line alternative
 
-Double-click `Import-iPhoneDCIM.bat`, or open PowerShell in the project directory and run:
+Open PowerShell in the project directory and run:
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 import --batch-size 6
+.\iosphotosync.bat import --batch-size 6
 ```
 
 Use `list-folders` to find the available folder names. To import specific folders from an existing PowerShell session, specify each name with `--folder`.
 
 ```powershell
-& .\iosphotosync.ps1 import --folder '100APPLE' --folder '101APPLE'
+.\iosphotosync.bat import --folder '100APPLE' --folder '101APPLE'
 ```
 
 ### Resuming a previous import
@@ -96,7 +95,7 @@ Open `\\YOUR-NAS\photo` in Windows Explorer first and authenticate if needed.
 
 ### NAS backup GUI
 
-Double-click `Backup-iPhone-GUI.bat` to open the NAS backup interface. Choose the local DCIM source, the NAS share, and the comparison plan path. The **Language** menu switches between English and Simplified Chinese.
+Open `iosphotosync.bat` and select the **NAS Backup** tab. Choose the local DCIM source, the NAS share, and the comparison plan path. The shared **Language** menu switches both tabs between English and Simplified Chinese. The window runs one import, comparison or backup at a time to keep the local files consistent.
 
 1. Click **Compare NAS** to scan the NAS and identify files with new SHA-256 content. This writes a reusable JSON comparison plan. The panel on the left summarizes the unique files and their sizes by year.
 2. Review the plan and click **Copy unique files** to upload those files to the corresponding year directories. Missing year directories are created automatically.
@@ -109,14 +108,14 @@ The default source is the project's `DCIM` directory, the NAS share comes from y
 Generate a read-only comparison plan from the project directory:
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 compare `
+.\iosphotosync.bat compare `
     --report-path .\NAS-Compare-Plan.json
 ```
 
 After reviewing the plan, upload its unique files without repeating the entire NAS scan:
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+.\iosphotosync.bat backup `
     --plan .\NAS-Compare-Plan.json
 ```
 
@@ -125,7 +124,7 @@ Use a fresh comparison if files have been added to or changed on the NAS or in t
 To compare and copy in one step or use a different source directory, run:
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+.\iosphotosync.bat backup `
     --source 'D:\Photo-Staging\DCIM' `
     --nas '\\YOUR-NAS\photo'
 ```
@@ -149,10 +148,8 @@ Hash matching detects byte-identical files. Photos or videos converted to a diff
 
 | File | Purpose |
 | --- | --- |
-| `iosphotosync.ps1` | Unified CLI, configuration, USB import, NAS backup and both GUIs |
-| `Import-iPhoneDCIM-GUI.bat` | Launch the folder-selection GUI |
-| `Import-iPhoneDCIM.bat` | Launch the command-line importer in a new window |
-| `Backup-iPhone-GUI.bat` | Launch the NAS comparison and year-based backup GUI |
+| `iosphotosync.ps1` | Unified CLI, configuration, USB import, NAS backup and tabbed GUI |
+| `iosphotosync.bat` | Open the combined GUI or forward command-line subcommands |
 | `vars/MigrationConfig.json` | Shared portable configuration defaults |
 | `vars/MigrationConfig.example.json` | Example local settings without personal information |
 | `DCIM/.gitkeep` | Empty destination folder placeholder for Git |

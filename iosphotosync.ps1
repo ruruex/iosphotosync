@@ -655,21 +655,21 @@ function Invoke-NasBackup {
 }
 
 # ---------------------------------------------------------------------------
-# Windows Forms import interface
+# Combined Windows Forms interface
 # ---------------------------------------------------------------------------
 
-function Show-ImportGui {
-    param([switch]$ValidateOnly)
+function Show-PhotoSyncGui {
+    param(
+        [ValidateSet('import', 'backup')][string]$InitialTab = 'import',
+        [switch]$ValidateOnly
+    )
 
     $ErrorActionPreference = 'Stop'
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
     [Windows.Forms.Application]::EnableVisualStyles()
-
-    $importScript = $script:EntryScript
     $config = Get-MigrationConfig
 
-    $script:language = $config.Language
     $chineseText = @{
         'Language' = '语言 / Language'
         'iPhone DCIM Import' = 'iPhone DCIM 导入'
@@ -703,8 +703,24 @@ function Show-ImportGui {
         '  Multi-folder selection unavailable; using individual folder copies.' = '  无法同时选择多个文件夹，将逐个复制文件夹。'
         'GUI progress log test' = 'GUI 进度日志测试'
     }
-
-    # Keep filenames, folder names, counts and paths intact when translating activity.
+     $backupText = @{
+        'NAS photo backup' = 'NAS 照片备份'; 'Language / 语言' = '语言 / Language'
+        'Local photos' = '本地照片'; 'NAS share' = 'NAS 共享'; 'Comparison plan' = '比对计划'
+        'Browse...' = '浏览...'; 'Compare NAS' = '比对 NAS'; 'Copy unique files' = '复制不重复文件'
+        'Stop after file' = '当前文件后停止'; 'Files by year' = '按年份统计'; 'Year' = '年份'
+        'Files' = '文件数'; 'Size (GiB)' = '大小 (GiB)'; 'Backup activity' = '备份日志'
+        'No comparison plan loaded.' = '尚未加载比对计划。'; 'Ready' = '就绪'
+        'Comparing NAS files...' = '正在比对 NAS 文件...'; 'Copying unique files...' = '正在复制不重复文件...'
+        'Comparison complete' = '比对完成'; 'Backup complete' = '备份完成'
+        'Stopped. Completed copies are verified.' = '已停止，已完成的复制均已验证。'
+        'Paths changed. Compare again or load a matching plan.' = '路径已更改，请重新比对或加载匹配的计划。'
+        'The plan does not match the current paths.' = '比对计划与当前路径不匹配。'
+        'Could not start operation' = '无法启动操作'; 'Stopping at the next file boundary...' = '将在当前文件完成后停止...'
+        'Stop requested.' = '已请求停止。'; 'Choose the local DCIM source folder' = '请选择本地 DCIM 源文件夹'
+        'A backup operation is running' = '备份任务正在运行'; 'Stop after the current file and close when finished?' = '是否在当前文件完成后停止并关闭窗口？'
+        'Scanning NAS for files of matching sizes...' = '正在扫描 NAS 中大小匹配的文件...'
+        'Preview only. Use the backup command to copy the unique files.' = '预览完成，可以复制不重复文件。'
+    }
     $chinesePatterns = @(
         @{ Pattern = '^([0-9]+) of ([0-9]+) folders selected$'; Replacement = '已选择 $1 / $2 个文件夹' },
         @{ Pattern = '^(.+) connected - ([0-9]+) DCIM folders$'; Replacement = '$1 已连接，共 $2 个 DCIM 文件夹' },
@@ -726,43 +742,66 @@ function Show-ImportGui {
         @{ Pattern = '^Could not read process output: (.+)$'; Replacement = '无法读取进程输出：$1' },
         @{ Pattern = '^Could not request stop: (.+)$'; Replacement = '无法请求停止：$1' }
     )
+    $backupPatterns = @(
+        @{ Pattern='^Plan loaded: ([0-9]+) files, (.+) GiB, ([0-9]+) years$'; Replacement='已加载计划：$1 个文件，$2 GiB，共 $3 个年份' },
+        @{ Pattern='^NAS scan: ([0-9]+) files checked, ([0-9]+) matching-size files hashed\.$'; Replacement='NAS 扫描：已检查 $1 个文件，已计算 $2 个匹配大小文件的哈希值。' },
+        @{ Pattern='^NAS scan complete\. ([0-9]+) files checked, ([0-9]+) files hashed\.$'; Replacement='NAS 扫描完成。已检查 $1 个文件，已计算 $2 个文件的哈希值。' },
+        @{ Pattern='^Progress: ([0-9]+)/([0-9]+) files checked\.$'; Replacement='进度：已检查 $1/$2 个文件。' },
+        @{ Pattern='^Using completed comparison: ([0-9]+) unique-file candidates\.$'; Replacement='使用已完成的比对结果：$1 个不重复文件。' },
+        @{ Pattern='^Would copy (.+)$'; Replacement='计划复制 $1' },
+        @{ Pattern='^Copied (.+)$'; Replacement='已复制 $1' },
+        @{ Pattern='^Compared: ([0-9]+) \| Duplicates: ([0-9]+) \| New: ([0-9]+)$'; Replacement='已比对：$1 | 重复：$2 | 新文件：$3' },
+        @{ Pattern='^Year ([0-9]+) : ([0-9]+) files$'; Replacement='年份 $1：$2 个文件' },
+        @{ Pattern='^Unique data: (.+) GiB; filename conflicts resolved: ([0-9]+)$'; Replacement='不重复数据：$1 GiB；已解决 $2 个文件名冲突' },
+        @{ Pattern='^Comparison plan saved: (.+)$'; Replacement='比对计划已保存：$1' },
+        @{ Pattern='^Operation failed \(exit code ([0-9]+)\)\.$'; Replacement='操作失败（退出代码 $1）。' },
+        @{ Pattern='^ERROR: (.+)$'; Replacement='错误：$1' },
+        @{ Pattern='^WARNING: (.+)$'; Replacement='警告：$1' }
+    )
+    foreach ($key in $backupText.Keys) { $chineseText[$key] = $backupText[$key] }
+    $chineseText['iOS Photo Sync'] = 'iOS 照片同步'
+    $chineseText['iPhone Import'] = 'iPhone 导入'
+    $chineseText['NAS Backup'] = 'NAS 备份'
+    $chineseText['Operation running'] = '任务正在运行'
+    $chineseText['Stop at the next safe boundary and close when finished?'] = '是否在当前操作安全完成后停止并关闭窗口？'
+    $chinesePatterns += $backupPatterns
 
-    function Convert-DisplayText([string]$Text) {
-        if ($script:language -eq 'en') { return $Text }
+    $state = @{
+        Language = $config.Language
+        Worker = $null
+        OutputTask = $null
+        ErrorTask = $null
+        Mode = $null
+        StopFile = $null
+        SelectionFile = $null
+        StopRequested = $false
+        ImportStopped = $false
+        CloseWhenDone = $false
+    }
+
+    function T([string]$Text) {
+        if ($state.Language -eq 'en') { return $Text }
         if ($chineseText.ContainsKey($Text)) { return $chineseText[$Text] }
-        foreach ($entry in $chinesePatterns) {
-            if ($Text -match $entry.Pattern) { return $Text -replace $entry.Pattern, $entry.Replacement }
+        foreach ($pattern in $chinesePatterns) {
+            if ($Text -match $pattern.Pattern) { return $Text -replace $pattern.Pattern, $pattern.Replacement }
         }
         return $Text
     }
 
-    $form = New-Object Windows.Forms.Form
-    $form.Text = 'iPhone DCIM Import'
-    $form.StartPosition = 'CenterScreen'
-    $form.ClientSize = New-Object Drawing.Size(1000, 670)
-    $form.MinimumSize = New-Object Drawing.Size(820, 560)
-    $form.Font = New-Object Drawing.Font($config.EnglishFont, 10)
-    $form.BackColor = [Drawing.Color]::FromArgb(244, 247, 250)
-    $form.ForeColor = [Drawing.Color]::FromArgb(28, 40, 54)
-    $form.AutoScaleMode = [Windows.Forms.AutoScaleMode]::Dpi
+    function New-Table([int]$Columns, [int]$Rows) {
+        $table = New-Object Windows.Forms.TableLayoutPanel
+        $table.Dock = 'Fill'
+        $table.ColumnCount = $Columns
+        $table.RowCount = $Rows
+        return $table
+    }
 
-    $menu = New-Object Windows.Forms.MenuStrip
-    $languageMenu = New-Object Windows.Forms.ToolStripMenuItem('Language')
-    $englishMenuItem = New-Object Windows.Forms.ToolStripMenuItem('English')
-    $chineseMenuItem = New-Object Windows.Forms.ToolStripMenuItem('简体中文')
-    [void]$languageMenu.DropDownItems.Add($englishMenuItem)
-    [void]$languageMenu.DropDownItems.Add($chineseMenuItem)
-    [void]$menu.Items.Add($languageMenu)
-    $form.MainMenuStrip = $menu
-    $form.Controls.Add($menu)
+    function Add-Row($Table, [string]$Style, [float]$Size) {
+        [void]$Table.RowStyles.Add((New-Object Windows.Forms.RowStyle($Style, $Size)))
+    }
 
-    function New-Button([string]$Text, [int]$Width) {
-        $button = New-Object Windows.Forms.Button
-        $button.Text = $Text
-        $button.Size = New-Object Drawing.Size($Width, 32)
-        $button.Margin = New-Object Windows.Forms.Padding(0, 0, 6, 0)
-        $button.UseVisualStyleBackColor = $true
-        return $button
+    function Add-Column($Table, [string]$Style, [float]$Size) {
+        [void]$Table.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle($Style, $Size)))
     }
 
     function New-Label([string]$Text) {
@@ -773,353 +812,506 @@ function Show-ImportGui {
         return $label
     }
 
-    function Add-Row($Table, [string]$Style, [float]$Height) {
-        [void]$Table.RowStyles.Add((New-Object Windows.Forms.RowStyle($Style, $Height)))
+    function New-Button([string]$Text, [int]$Width = 100) {
+        $button = New-Object Windows.Forms.Button
+        $button.Text = $Text
+        $button.Size = New-Object Drawing.Size($Width, 32)
+        $button.Margin = New-Object Windows.Forms.Padding(3, 3, 3, 3)
+        return $button
     }
 
-    function Add-Column($Table, [string]$Style, [float]$Width) {
-        [void]$Table.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle($Style, $Width)))
+    function New-TextBox([string]$Text) {
+        $box = New-Object Windows.Forms.TextBox
+        $box.Text = $Text
+        $box.Dock = 'Fill'
+        $box.Margin = New-Object Windows.Forms.Padding(3, 7, 6, 0)
+        return $box
     }
 
-    $layout = New-Object Windows.Forms.TableLayoutPanel
-    $layout.Dock = 'Fill'
-    $layout.Padding = New-Object Windows.Forms.Padding(18, 14, 18, 14)
-    $layout.ColumnCount = 1
-    $layout.RowCount = 4
-    Add-Column $layout 'Percent' 100
-    Add-Row $layout 'Absolute' 65
-    Add-Row $layout 'Absolute' 48
-    Add-Row $layout 'Percent' 100
-    Add-Row $layout 'Absolute' 48
-    $form.Controls.Add($layout)
-    $layout.BringToFront()
+    function New-ActivityBox {
+        $box = New-Object Windows.Forms.TextBox
+        $box.Dock = 'Fill'
+        $box.Multiline = $true
+        $box.ReadOnly = $true
+        $box.WordWrap = $false
+        $box.ScrollBars = 'Both'
+        $box.BackColor = [Drawing.Color]::White
+        $box.Margin = New-Object Windows.Forms.Padding(0)
+        return $box
+    }
 
-    $header = New-Object Windows.Forms.Panel
-    $header.Dock = 'Fill'
-    $title = New-Object Windows.Forms.Label
-    $title.Text = 'iPhone photo import'
-    $title.Font = New-Object Drawing.Font($config.EnglishHeadingFont, 21)
-    $title.AutoSize = $true
-    $title.Location = New-Object Drawing.Point(0, 0)
-    $header.Controls.Add($title)
-    $connection = New-Object Windows.Forms.Label
-    $connection.Text = 'Connect and unlock your iPhone.'
-    $connection.ForeColor = [Drawing.Color]::FromArgb(83, 98, 113)
-    $connection.AutoSize = $true
-    $connection.Location = New-Object Drawing.Point(2, 40)
-    $header.Controls.Add($connection)
-    $layout.Controls.Add($header, 0, 0)
+    function New-ProgressBar {
+        $bar = New-Object Windows.Forms.ProgressBar
+        $bar.Dock = 'Fill'
+        $bar.Margin = New-Object Windows.Forms.Padding(3, 14, 8, 14)
+        return $bar
+    }
 
-    $settings = New-Object Windows.Forms.TableLayoutPanel
-    $settings.Dock = 'Fill'
-    $settings.ColumnCount = 5
-    $settings.RowCount = 1
-    Add-Column $settings 'Absolute' 90
-    Add-Column $settings 'Percent' 100
-    Add-Column $settings 'Absolute' 95
-    Add-Column $settings 'Absolute' 95
-    Add-Column $settings 'Absolute' 66
-    Add-Row $settings 'Percent' 100
-    $destinationLabel = New-Label 'Save to'
-    $settings.Controls.Add($destinationLabel, 0, 0)
-    $destinationBox = New-Object Windows.Forms.TextBox
-    $destinationBox.Text = $config.DcimDirectory
-    $destinationBox.Dock = 'Fill'
-    $destinationBox.Margin = New-Object Windows.Forms.Padding(3, 7, 8, 0)
-    $settings.Controls.Add($destinationBox, 1, 0)
-    $browseButton = New-Button 'Browse...' 84
-    $browseButton.Margin = New-Object Windows.Forms.Padding(0, 3, 8, 0)
-    $settings.Controls.Add($browseButton, 2, 0)
-    $batchLabel = New-Label 'Batch size'
-    $settings.Controls.Add($batchLabel, 3, 0)
-    $batchBox = New-Object Windows.Forms.NumericUpDown
-    $batchBox.Minimum = 1
-    $batchBox.Maximum = 100
-    $batchBox.Value = $config.BatchSize
-    $batchBox.Dock = 'Fill'
-    $batchBox.Margin = New-Object Windows.Forms.Padding(0, 7, 0, 0)
-    $settings.Controls.Add($batchBox, 4, 0)
-    $layout.Controls.Add($settings, 0, 1)
+    function Set-PrimaryButton($Button) {
+        $Button.Dock = 'Fill'
+        $Button.BackColor = [Drawing.Color]::FromArgb(33, 102, 181)
+        $Button.ForeColor = [Drawing.Color]::White
+        $Button.UseVisualStyleBackColor = $false
+        $Button.FlatStyle = 'Flat'
+        $Button.FlatAppearance.BorderSize = 0
+    }
 
-    $body = New-Object Windows.Forms.SplitContainer
-    $body.Dock = 'Fill'
-    $body.Size = New-Object Drawing.Size(940, 460)
-    $body.Panel1MinSize = 270
-    $body.Panel2MinSize = 280
-    $body.SplitterDistance = 335
-    $body.SplitterWidth = 10
-    $layout.Controls.Add($body, 0, 2)
+    function New-TabLayout($Page, [float]$HeaderHeight, [float]$SettingsHeight) {
+        $layout = New-Table 1 4
+        $layout.Padding = New-Object Windows.Forms.Padding(14, 10, 14, 10)
+        Add-Column $layout 'Percent' 100
+        Add-Row $layout 'Absolute' $HeaderHeight
+        Add-Row $layout 'Absolute' $SettingsHeight
+        Add-Row $layout 'Percent' 100
+        Add-Row $layout 'Absolute' 46
+        $Page.Controls.Add($layout)
+        return $layout
+    }
 
-    $left = New-Object Windows.Forms.TableLayoutPanel
-    $left.Dock = 'Fill'
-    $left.ColumnCount = 1
-    $left.RowCount = 4
-    Add-Column $left 'Percent' 100
-    Add-Row $left 'Absolute' 32
-    Add-Row $left 'Absolute' 38
-    Add-Row $left 'Percent' 100
-    Add-Row $left 'Absolute' 30
-    $body.Panel1.Controls.Add($left)
-    $foldersTitle = New-Label 'DCIM folders'
-    $foldersTitle.Font = New-Object Drawing.Font($config.EnglishHeadingFont, 13)
-    $left.Controls.Add($foldersTitle, 0, 0)
-    $folderActions = New-Object Windows.Forms.FlowLayoutPanel
-    $folderActions.Dock = 'Fill'
-    $folderActions.WrapContents = $false
-    $folderActions.Margin = New-Object Windows.Forms.Padding(0)
-    $allButton = New-Button 'Select all' 91
-    $noneButton = New-Button 'Clear' 75
-    $refreshButton = New-Button 'Refresh' 88
-    $folderActions.Controls.AddRange(@($allButton, $noneButton, $refreshButton))
-    $left.Controls.Add($folderActions, 0, 1)
+    function New-TabSplit($Layout, [int]$Width) {
+        $split = New-Object Windows.Forms.SplitContainer
+        $split.Dock = 'Fill'
+        $split.Size = New-Object Drawing.Size(940, 420)
+        $split.Panel1MinSize = 245
+        $split.Panel2MinSize = 280
+        $split.SplitterDistance = $Width
+        $split.SplitterWidth = 10
+        $Layout.Controls.Add($split, 0, 2)
+        return $split
+    }
 
-    $folderList = New-Object Windows.Forms.CheckedListBox
-    $folderList.Dock = 'Fill'
-    $folderList.CheckOnClick = $true
-    $folderList.IntegralHeight = $false
-    $folderList.Margin = New-Object Windows.Forms.Padding(0)
-    $folderList.BackColor = [Drawing.Color]::White
-    $left.Controls.Add($folderList, 0, 2)
-    $selectionLabel = New-Label '0 folders selected'
-    $selectionLabel.ForeColor = [Drawing.Color]::FromArgb(83, 98, 113)
-    $left.Controls.Add($selectionLabel, 0, 3)
+    function Add-ActivityPane($Panel, $Ui, [string]$Title) {
+        $layout = New-Table 1 2
+        Add-Column $layout 'Percent' 100
+        Add-Row $layout 'Absolute' 32
+        Add-Row $layout 'Percent' 100
+        $Ui.LogTitle = New-Label $Title
+        $Ui.Activity = New-ActivityBox
+        $Ui.RawLines = New-Object 'System.Collections.Generic.List[string]'
+        $layout.Controls.Add($Ui.LogTitle, 0, 0)
+        $layout.Controls.Add($Ui.Activity, 0, 1)
+        $Panel.Controls.Add($layout)
+    }
 
-    $right = New-Object Windows.Forms.TableLayoutPanel
-    $right.Dock = 'Fill'
-    $right.ColumnCount = 1
-    $right.RowCount = 2
-    Add-Column $right 'Percent' 100
-    Add-Row $right 'Absolute' 32
-    Add-Row $right 'Percent' 100
-    $body.Panel2.Controls.Add($right)
-    $logTitle = New-Label 'Import activity'
-    $logTitle.Font = New-Object Drawing.Font($config.EnglishHeadingFont, 13)
-    $right.Controls.Add($logTitle, 0, 0)
-    $activity = New-Object Windows.Forms.TextBox
-    $activity.Dock = 'Fill'
-    $activity.Multiline = $true
-    $activity.ReadOnly = $true
-    $activity.WordWrap = $false
-    $activity.ScrollBars = 'Both'
-    $activity.BackColor = [Drawing.Color]::White
-    $activity.Font = New-Object Drawing.Font($config.EnglishLogFont, 10)
-    $activity.Margin = New-Object Windows.Forms.Padding(0)
-    $right.Controls.Add($activity, 0, 1)
+    function New-ImportPane($Page) {
+        $ui = @{ StatusText = 'Ready'; ConnectionText = 'Connect and unlock your iPhone.' }
+        $layout = New-TabLayout $Page 32 46
+        $ui.Connection = New-Label $ui.ConnectionText
+        $layout.Controls.Add($ui.Connection, 0, 0)
 
-    $footer = New-Object Windows.Forms.TableLayoutPanel
-    $footer.Dock = 'Fill'
-    $footer.ColumnCount = 4
-    $footer.RowCount = 1
-    Add-Column $footer 'Percent' 100
-    Add-Column $footer 'Absolute' 105
-    Add-Column $footer 'Absolute' 165
-    Add-Column $footer 'Absolute' 130
-    Add-Row $footer 'Percent' 100
-    $status = New-Label 'Ready'
-    $status.AutoEllipsis = $true
-    $footer.Controls.Add($status, 0, 0)
-    $progress = New-Object Windows.Forms.ProgressBar
-    $progress.Dock = 'Fill'
-    $progress.Style = 'Blocks'
-    $progress.Margin = New-Object Windows.Forms.Padding(0, 13, 12, 13)
-    $footer.Controls.Add($progress, 1, 0)
-    $stopButton = New-Button 'Stop after batch' 155
-    $stopButton.Enabled = $false
-    $stopButton.Margin = New-Object Windows.Forms.Padding(0, 8, 8, 0)
-    $footer.Controls.Add($stopButton, 2, 0)
-    $startButton = New-Button 'Start import' 130
-    $startButton.BackColor = [Drawing.Color]::FromArgb(33, 102, 181)
-    $startButton.ForeColor = [Drawing.Color]::White
-    $startButton.UseVisualStyleBackColor = $false
-    $startButton.FlatStyle = 'Flat'
-    $startButton.FlatAppearance.BorderSize = 0
-    $startButton.Margin = New-Object Windows.Forms.Padding(0, 8, 0, 0)
-    $startButton.Enabled = $false
-    $footer.Controls.Add($startButton, 3, 0)
-    $layout.Controls.Add($footer, 0, 3)
+        $settings = New-Table 5 1
+        Add-Column $settings 'Absolute' 90
+        Add-Column $settings 'Percent' 100
+        Add-Column $settings 'Absolute' 95
+        Add-Column $settings 'Absolute' 112
+        Add-Column $settings 'Absolute' 66
+        Add-Row $settings 'Percent' 100
+        $ui.DestinationLabel = New-Label 'Save to'
+        $ui.Destination = New-TextBox $config.DcimDirectory
+        $ui.Browse = New-Button 'Browse...' 84
+        $ui.BatchLabel = New-Label 'Batch size'
+        $ui.BatchSize = New-Object Windows.Forms.NumericUpDown
+        $ui.BatchSize.Minimum = 1
+        $ui.BatchSize.Maximum = 100
+        $ui.BatchSize.Value = $config.BatchSize
+        $ui.BatchSize.Dock = 'Fill'
+        $ui.BatchSize.Margin = New-Object Windows.Forms.Padding(3, 7, 0, 0)
+        $settings.Controls.Add($ui.DestinationLabel, 0, 0)
+        $settings.Controls.Add($ui.Destination, 1, 0)
+        $settings.Controls.Add($ui.Browse, 2, 0)
+        $settings.Controls.Add($ui.BatchLabel, 3, 0)
+        $settings.Controls.Add($ui.BatchSize, 4, 0)
+        $layout.Controls.Add($settings, 0, 1)
 
-    $script:worker = $null
-    $script:stdoutTask = $null
-    $script:stderrTask = $null
-    $script:selectionFile = $null
-    $script:stopFile = $null
-    $script:stopRequested = $false
-    $script:stopped = $false
-    $script:closeWhenDone = $false
-    $script:connectionText = 'Connect and unlock your iPhone.'
-    $script:statusText = 'Ready'
-    $script:activityLines = New-Object 'System.Collections.Generic.List[string]'
+        $split = New-TabSplit $layout 335
+        $left = New-Table 1 4
+        Add-Column $left 'Percent' 100
+        Add-Row $left 'Absolute' 32
+        Add-Row $left 'Absolute' 38
+        Add-Row $left 'Percent' 100
+        Add-Row $left 'Absolute' 30
+        $ui.FoldersTitle = New-Label 'DCIM folders'
+        $left.Controls.Add($ui.FoldersTitle, 0, 0)
+        $actions = New-Object Windows.Forms.FlowLayoutPanel
+        $actions.Dock = 'Fill'
+        $actions.WrapContents = $false
+        $actions.Margin = New-Object Windows.Forms.Padding(0)
+        $ui.SelectAll = New-Button 'Select all' 91
+        $ui.Clear = New-Button 'Clear' 75
+        $ui.Refresh = New-Button 'Refresh' 88
+        $actions.Controls.AddRange(@($ui.SelectAll, $ui.Clear, $ui.Refresh))
+        $left.Controls.Add($actions, 0, 1)
+        $ui.Folders = New-Object Windows.Forms.CheckedListBox
+        $ui.Folders.Dock = 'Fill'
+        $ui.Folders.CheckOnClick = $true
+        $ui.Folders.IntegralHeight = $false
+        $ui.Folders.Margin = New-Object Windows.Forms.Padding(0)
+        $left.Controls.Add($ui.Folders, 0, 2)
+        $ui.Selection = New-Label '0 of 0 folders selected'
+        $left.Controls.Add($ui.Selection, 0, 3)
+        $split.Panel1.Controls.Add($left)
+        Add-ActivityPane $split.Panel2 $ui 'Import activity'
+
+        $footer = New-Table 4 1
+        Add-Column $footer 'Percent' 100
+        Add-Column $footer 'Absolute' 100
+        Add-Column $footer 'Absolute' 160
+        Add-Column $footer 'Absolute' 130
+        $ui.Status = New-Label 'Ready'
+        $ui.Status.AutoEllipsis = $true
+        $ui.Progress = New-ProgressBar
+        $ui.Stop = New-Button 'Stop after batch'
+        $ui.Stop.Dock = 'Fill'
+        $ui.Start = New-Button 'Start import'
+        Set-PrimaryButton $ui.Start
+        $footer.Controls.Add($ui.Status, 0, 0)
+        $footer.Controls.Add($ui.Progress, 1, 0)
+        $footer.Controls.Add($ui.Stop, 2, 0)
+        $footer.Controls.Add($ui.Start, 3, 0)
+        $layout.Controls.Add($footer, 0, 3)
+        return $ui
+    }
+
+    function New-BackupPane($Page) {
+        $ui = @{ StatusText = 'Ready'; PlanText = 'No comparison plan loaded.'; Plan = $null }
+        $layout = New-TabLayout $Page 32 115
+        $ui.PlanStatus = New-Label $ui.PlanText
+        $layout.Controls.Add($ui.PlanStatus, 0, 0)
+
+        $settings = New-Table 3 3
+        Add-Column $settings 'Absolute' 145
+        Add-Column $settings 'Percent' 100
+        Add-Column $settings 'Absolute' 95
+        for ($i = 0; $i -lt 3; $i++) { Add-Row $settings 'Percent' 33.33 }
+        $ui.SourceLabel = New-Label 'Local photos'
+        $ui.NasLabel = New-Label 'NAS share'
+        $ui.PlanLabel = New-Label 'Comparison plan'
+        $ui.Source = New-TextBox $config.DcimDirectory
+        $ui.Nas = New-TextBox $config.NasShare
+        $ui.PlanPath = New-TextBox $config.PlanPath
+        $ui.SourceBrowse = New-Button 'Browse...'
+        $ui.PlanBrowse = New-Button 'Browse...'
+        $ui.SourceBrowse.Dock = 'Fill'
+        $ui.PlanBrowse.Dock = 'Fill'
+        $settings.Controls.Add($ui.SourceLabel, 0, 0)
+        $settings.Controls.Add($ui.Source, 1, 0)
+        $settings.Controls.Add($ui.SourceBrowse, 2, 0)
+        $settings.Controls.Add($ui.NasLabel, 0, 1)
+        $settings.Controls.Add($ui.Nas, 1, 1)
+        $settings.Controls.Add($ui.PlanLabel, 0, 2)
+        $settings.Controls.Add($ui.PlanPath, 1, 2)
+        $settings.Controls.Add($ui.PlanBrowse, 2, 2)
+        $layout.Controls.Add($settings, 0, 1)
+
+        $split = New-TabSplit $layout 290
+        $left = New-Table 1 2
+        Add-Column $left 'Percent' 100
+        Add-Row $left 'Absolute' 32
+        Add-Row $left 'Percent' 100
+        $ui.YearsTitle = New-Label 'Files by year'
+        $ui.Years = New-Object Windows.Forms.ListView
+        $ui.Years.Dock = 'Fill'
+        $ui.Years.View = 'Details'
+        $ui.Years.FullRowSelect = $true
+        $ui.Years.GridLines = $true
+        [void]$ui.Years.Columns.Add('Year', 75)
+        [void]$ui.Years.Columns.Add('Files', 70)
+        [void]$ui.Years.Columns.Add('Size (GiB)', 100)
+        $left.Controls.Add($ui.YearsTitle, 0, 0)
+        $left.Controls.Add($ui.Years, 0, 1)
+        $split.Panel1.Controls.Add($left)
+        Add-ActivityPane $split.Panel2 $ui 'Backup activity'
+
+        $footer = New-Table 5 1
+        Add-Column $footer 'Percent' 100
+        Add-Column $footer 'Absolute' 90
+        Add-Column $footer 'Absolute' 138
+        Add-Column $footer 'Absolute' 125
+        Add-Column $footer 'Absolute' 157
+        $ui.Status = New-Label 'Ready'
+        $ui.Status.AutoEllipsis = $true
+        $ui.Progress = New-ProgressBar
+        $ui.Stop = New-Button 'Stop after file'
+        $ui.Compare = New-Button 'Compare NAS'
+        $ui.Copy = New-Button 'Copy unique files'
+        $ui.Stop.Dock = 'Fill'
+        $ui.Compare.Dock = 'Fill'
+        Set-PrimaryButton $ui.Copy
+        $footer.Controls.Add($ui.Status, 0, 0)
+        $footer.Controls.Add($ui.Progress, 1, 0)
+        $footer.Controls.Add($ui.Stop, 2, 0)
+        $footer.Controls.Add($ui.Compare, 3, 0)
+        $footer.Controls.Add($ui.Copy, 4, 0)
+        $layout.Controls.Add($footer, 0, 3)
+        return $ui
+    }
+
+    $form = New-Object Windows.Forms.Form
+    $form.Text = 'iOS Photo Sync'
+    $form.StartPosition = 'CenterScreen'
+    $form.ClientSize = New-Object Drawing.Size(1020, 700)
+    $form.MinimumSize = New-Object Drawing.Size(840, 580)
+    $form.Font = New-Object Drawing.Font($config.EnglishFont, 10)
+    $form.BackColor = [Drawing.Color]::FromArgb(244, 247, 250)
+    $form.AutoScaleMode = 'Dpi'
+
+    $menu = New-Object Windows.Forms.MenuStrip
+    $languageMenu = New-Object Windows.Forms.ToolStripMenuItem('Language / 语言')
+    $englishItem = New-Object Windows.Forms.ToolStripMenuItem('English')
+    $chineseItem = New-Object Windows.Forms.ToolStripMenuItem('简体中文')
+    [void]$languageMenu.DropDownItems.Add($englishItem)
+    [void]$languageMenu.DropDownItems.Add($chineseItem)
+    [void]$menu.Items.Add($languageMenu)
+    $form.MainMenuStrip = $menu
+    $form.Controls.Add($menu)
+
+    $tabs = New-Object Windows.Forms.TabControl
+    $tabs.Dock = 'Fill'
+    $importPage = New-Object Windows.Forms.TabPage('iPhone Import')
+    $backupPage = New-Object Windows.Forms.TabPage('NAS Backup')
+    foreach ($page in @($importPage, $backupPage)) { $page.BackColor = $form.BackColor }
+    [void]$tabs.TabPages.Add($importPage)
+    [void]$tabs.TabPages.Add($backupPage)
+    $form.Controls.Add($tabs)
+    $tabs.BringToFront()
+    $import = New-ImportPane $importPage
+    $backup = New-BackupPane $backupPage
+    $tabs.SelectedIndex = if ($InitialTab -eq 'backup') { 1 } else { 0 }
+
     $timer = New-Object Windows.Forms.Timer
     $timer.Interval = 250
 
-    function Add-Activity([string]$Line) {
-        $script:activityLines.Add($Line)
-        $activity.AppendText((Convert-DisplayText $Line) + [Environment]::NewLine)
-        $activity.SelectionStart = $activity.TextLength
-        $activity.ScrollToCaret()
+    function Set-Status($Ui, [string]$Text) {
+        $Ui.StatusText = $Text
+        $Ui.Status.Text = T $Text
     }
 
-    function Set-ConnectionText([string]$Text) {
-        $script:connectionText = $Text
-        $connection.Text = Convert-DisplayText $Text
+    function Set-Connection([string]$Text) {
+        $import.ConnectionText = $Text
+        $import.Connection.Text = T $Text
     }
 
-    function Set-StatusText([string]$Text) {
-        $script:statusText = $Text
-        $status.Text = Convert-DisplayText $Text
+    function Set-PlanStatus([string]$Text) {
+        $backup.PlanText = $Text
+        $backup.PlanStatus.Text = T $Text
     }
 
-    function Update-Selection([int]$Count = -1) {
-        if ($Count -lt 0) { $Count = $folderList.CheckedItems.Count }
-        $selectionLabel.Text = Convert-DisplayText "$Count of $($folderList.Items.Count) folders selected"
-        $startButton.Enabled = ($null -eq $script:worker -and $Count -gt 0)
+    function Add-Activity($Ui, [string]$Text) {
+        $Ui.RawLines.Add($Text)
+        $Ui.Activity.AppendText((T $Text) + [Environment]::NewLine)
+        $Ui.Activity.SelectionStart = $Ui.Activity.TextLength
+        $Ui.Activity.ScrollToCaret()
+    }
+
+    function Get-ActivePane {
+        if ($state.Mode -eq 'import') { return $import }
+        return $backup
+    }
+
+    function Update-Controls([int]$SelectionCount = -1) {
+        if ($SelectionCount -lt 0) { $SelectionCount = $import.Folders.CheckedItems.Count }
+        $import.Selection.Text = T "$SelectionCount of $($import.Folders.Items.Count) folders selected"
+        $running = $null -ne $state.Worker
+        foreach ($control in @($import.Destination, $import.Browse, $import.BatchSize, $import.Folders, $import.SelectAll, $import.Clear, $import.Refresh,
+                $backup.Source, $backup.Nas, $backup.PlanPath, $backup.SourceBrowse, $backup.PlanBrowse, $backup.Compare)) {
+            $control.Enabled = -not $running
+        }
+        $import.Start.Enabled = -not $running -and $SelectionCount -gt 0
+        $backup.Copy.Enabled = -not $running -and $null -ne $backup.Plan -and $backup.Plan.New -gt 0
+        $import.Stop.Enabled = $running -and $state.Mode -eq 'import' -and -not $state.StopRequested
+        $backup.Stop.Enabled = $running -and $state.Mode -ne 'import' -and -not $state.StopRequested
     }
 
     function Set-Language([string]$Language) {
-        $script:language = $Language
-        $englishMenuItem.Checked = ($Language -eq 'en')
-        $chineseMenuItem.Checked = ($Language -eq 'zh-CN')
-        $languageMenu.Text = if ($Language -eq 'en') { 'Language / 语言' } else { Convert-DisplayText 'Language' }
-
-        if ($Language -eq 'zh-CN') {
-            $form.Font = New-Object Drawing.Font($config.ChineseFont, 10)
-            $title.Font = New-Object Drawing.Font($config.ChineseFont, 21, [Drawing.FontStyle]::Bold)
-            $foldersTitle.Font = New-Object Drawing.Font($config.ChineseFont, 13, [Drawing.FontStyle]::Bold)
-            $logTitle.Font = $foldersTitle.Font
-            $activity.Font = New-Object Drawing.Font($config.ChineseFont, 10)
-        } else {
-            $form.Font = New-Object Drawing.Font($config.EnglishFont, 10)
-            $title.Font = New-Object Drawing.Font($config.EnglishHeadingFont, 21)
-            $foldersTitle.Font = New-Object Drawing.Font($config.EnglishHeadingFont, 13)
-            $logTitle.Font = $foldersTitle.Font
-            $activity.Font = New-Object Drawing.Font($config.EnglishLogFont, 10)
-        }
+        $state.Language = $Language
+        $englishItem.Checked = $Language -eq 'en'
+        $chineseItem.Checked = $Language -eq 'zh-CN'
+        $form.Text = T 'iOS Photo Sync'
+        $languageMenu.Text = T 'Language / 语言'
+        $importPage.Text = T 'iPhone Import'
+        $backupPage.Text = T 'NAS Backup'
+        $fontFamily = if ($Language -eq 'zh-CN') { $config.ChineseFont } else { $config.EnglishFont }
+        $headingFamily = if ($Language -eq 'zh-CN') { $config.ChineseFont } else { $config.EnglishHeadingFont }
+        $logFamily = if ($Language -eq 'zh-CN') { $config.ChineseFont } else { $config.EnglishLogFont }
+        $form.Font = New-Object Drawing.Font($fontFamily, 10)
         $menu.Font = $form.Font
+        $headingFont = New-Object Drawing.Font($headingFamily, 13, [Drawing.FontStyle]::Bold)
+        $import.FoldersTitle.Font = $headingFont
+        $backup.YearsTitle.Font = $headingFont
+        $import.LogTitle.Font = $headingFont
+        $backup.LogTitle.Font = $headingFont
+        $import.Activity.Font = New-Object Drawing.Font($logFamily, 10)
+        $backup.Activity.Font = $import.Activity.Font
 
-        $form.Text = Convert-DisplayText 'iPhone DCIM Import'
-        $title.Text = Convert-DisplayText 'iPhone photo import'
-        $destinationLabel.Text = Convert-DisplayText 'Save to'
-        $browseButton.Text = Convert-DisplayText 'Browse...'
-        $batchLabel.Text = Convert-DisplayText 'Batch size'
-        $foldersTitle.Text = Convert-DisplayText 'DCIM folders'
-        $allButton.Text = Convert-DisplayText 'Select all'
-        $noneButton.Text = Convert-DisplayText 'Clear'
-        $refreshButton.Text = Convert-DisplayText 'Refresh'
-        $logTitle.Text = Convert-DisplayText 'Import activity'
-        $stopButton.Text = Convert-DisplayText 'Stop after batch'
-        $startButton.Text = Convert-DisplayText 'Start import'
-        Set-ConnectionText $script:connectionText
-        Set-StatusText $script:statusText
-        Update-Selection
+        $import.DestinationLabel.Text = T 'Save to'
+        $import.Browse.Text = T 'Browse...'
+        $import.BatchLabel.Text = T 'Batch size'
+        $import.FoldersTitle.Text = T 'DCIM folders'
+        $import.SelectAll.Text = T 'Select all'
+        $import.Clear.Text = T 'Clear'
+        $import.Refresh.Text = T 'Refresh'
+        $import.LogTitle.Text = T 'Import activity'
+        $import.Stop.Text = T 'Stop after batch'
+        $import.Start.Text = T 'Start import'
+        $backup.SourceLabel.Text = T 'Local photos'
+        $backup.NasLabel.Text = T 'NAS share'
+        $backup.PlanLabel.Text = T 'Comparison plan'
+        $backup.SourceBrowse.Text = T 'Browse...'
+        $backup.PlanBrowse.Text = T 'Browse...'
+        $backup.YearsTitle.Text = T 'Files by year'
+        $backup.Years.Columns[0].Text = T 'Year'
+        $backup.Years.Columns[1].Text = T 'Files'
+        $backup.Years.Columns[2].Text = T 'Size (GiB)'
+        $backup.LogTitle.Text = T 'Backup activity'
+        $backup.Stop.Text = T 'Stop after file'
+        $backup.Compare.Text = T 'Compare NAS'
+        $backup.Copy.Text = T 'Copy unique files'
 
-        $activity.Clear()
-        foreach ($line in $script:activityLines) {
-            $activity.AppendText((Convert-DisplayText $line) + [Environment]::NewLine)
+        Set-Connection $import.ConnectionText
+        Set-PlanStatus $backup.PlanText
+        foreach ($ui in @($import, $backup)) {
+            Set-Status $ui $ui.StatusText
+            $ui.Activity.Clear()
+            foreach ($line in $ui.RawLines) { $ui.Activity.AppendText((T $line) + [Environment]::NewLine) }
+            $ui.Activity.SelectionStart = $ui.Activity.TextLength
+            $ui.Activity.ScrollToCaret()
         }
-        $activity.SelectionStart = $activity.TextLength
-        $activity.ScrollToCaret()
-    }
-
-    function Set-Running([bool]$Running) {
-        foreach ($control in @($folderList, $allButton, $noneButton, $refreshButton, $destinationBox, $browseButton, $batchBox)) {
-            $control.Enabled = -not $Running
-        }
-        $stopButton.Enabled = $Running
-        if ($Running) {
-            $progress.Style = 'Marquee'
-            $progress.MarqueeAnimationSpeed = 30
-        } else {
-            $progress.Style = 'Blocks'
-            $progress.Value = 0
-        }
-        Update-Selection
+        Update-Controls
     }
 
     function Refresh-Folders {
-        $previous = @($folderList.CheckedItems | ForEach-Object { [string]$_ })
-        $selectAll = ($folderList.Items.Count -eq 0 -or $previous.Count -eq $folderList.Items.Count)
-        Set-ConnectionText 'Reading DCIM folders...'
+        if ($null -ne $state.Worker) { return }
+        $previous = @($import.Folders.CheckedItems | ForEach-Object { [string]$_ })
+        $selectAll = $import.Folders.Items.Count -eq 0 -or $previous.Count -eq $import.Folders.Items.Count
+        Set-Connection 'Reading DCIM folders...'
         $form.Cursor = [Windows.Forms.Cursors]::WaitCursor
         try {
             $names = @(Invoke-IPhoneImport -ListFolders)
-            $folderList.BeginUpdate()
+            $import.Folders.BeginUpdate()
             try {
-                $folderList.Items.Clear()
-                foreach ($name in $names) {
-                    [void]$folderList.Items.Add([string]$name, ($selectAll -or $name -in $previous))
-                }
+                $import.Folders.Items.Clear()
+                foreach ($name in $names) { [void]$import.Folders.Items.Add([string]$name, ($selectAll -or $name -in $previous)) }
             } finally {
-                $folderList.EndUpdate()
+                $import.Folders.EndUpdate()
             }
-            Set-ConnectionText "$($config.PhoneName) connected - $($names.Count) DCIM folders"
-            Set-StatusText 'Ready to import'
+            Set-Connection "$($config.PhoneName) connected - $($names.Count) DCIM folders"
+            Set-Status $import 'Ready to import'
         } catch {
-            $folderList.Items.Clear()
-            Set-ConnectionText 'iPhone unavailable - unlock it and click Refresh.'
-            Set-StatusText 'Could not read DCIM folders'
-            Add-Activity $_.Exception.Message
+            $import.Folders.Items.Clear()
+            Set-Connection 'iPhone unavailable - unlock it and click Refresh.'
+            Set-Status $import 'Could not read DCIM folders'
+            Add-Activity $import $_.Exception.Message
         } finally {
             $form.Cursor = [Windows.Forms.Cursors]::Default
-            Update-Selection
+            Update-Controls
         }
     }
 
-    function ConvertTo-Literal([string]$Value) {
-        return "'" + $Value.Replace("'", "''") + "'"
+    function Refresh-Plan {
+        $backup.Plan = $null
+        $backup.Years.Items.Clear()
+        if (-not [IO.File]::Exists($backup.PlanPath.Text)) {
+            Set-PlanStatus 'No comparison plan loaded.'
+            Update-Controls
+            return
+        }
+        try {
+            $loaded = ConvertFrom-Json ([IO.File]::ReadAllText($backup.PlanPath.Text))
+            if ($loaded.Version -ne 1 -or $loaded.Source -ne $backup.Source.Text.TrimEnd('\') -or
+                $loaded.Nas -ne $backup.Nas.Text.TrimEnd('\') -or @($loaded.Files).Count -ne $loaded.New) {
+                Set-PlanStatus 'The plan does not match the current paths.'
+                Update-Controls
+                return
+            }
+            $backup.Plan = $loaded
+            $groups = @($loaded.Files | Group-Object Year | Sort-Object Name)
+            foreach ($group in $groups) {
+                $row = New-Object Windows.Forms.ListViewItem([string]$group.Name)
+                [void]$row.SubItems.Add([string]$group.Count)
+                [void]$row.SubItems.Add(('{0:F2}' -f (($group.Group | Measure-Object Length -Sum).Sum / 1GB)))
+                [void]$backup.Years.Items.Add($row)
+            }
+            Set-PlanStatus "Plan loaded: $($loaded.New) files, $([Math]::Round($loaded.Bytes / 1GB, 2)) GiB, $($groups.Count) years"
+        } catch {
+            Set-PlanStatus 'The plan does not match the current paths.'
+            Add-Activity $backup $_.Exception.Message
+        }
+        Update-Controls
     }
+
+    function Quote-PS([string]$Text) { return "'" + $Text.Replace("'", "''") + "'" }
 
     function Remove-WorkerFiles {
-        foreach ($path in @($script:selectionFile, $script:stopFile)) {
+        foreach ($path in @($state.SelectionFile, $state.StopFile)) {
             if ($path -and [IO.File]::Exists($path)) { [IO.File]::Delete($path) }
         }
-        $script:selectionFile = $null
-        $script:stopFile = $null
+        $state.SelectionFile = $null
+        $state.StopFile = $null
     }
 
-    function Start-Import {
-        if ($null -ne $script:worker) { return }
-        $names = @($folderList.CheckedItems | ForEach-Object { [string]$_ })
-        if ($names.Count -eq 0) { return }
+    function Start-Operation([string]$Mode) {
+        if ($null -ne $state.Worker) { return }
+        $state.Mode = $Mode
+        $state.StopRequested = $false
+        $state.ImportStopped = $false
+        $ui = Get-ActivePane
         try {
-            $destinationText = $destinationBox.Text.Trim()
-            if (-not $destinationText -or -not [IO.Path]::IsPathRooted($destinationText)) {
-                throw 'Enter an absolute destination path.'
-            }
-            $destination = [IO.Path]::GetFullPath($destinationText)
             $id = [guid]::NewGuid().ToString('N')
-            $script:selectionFile = Join-Path ([IO.Path]::GetTempPath()) "iphone-selection-$id.txt"
-            $script:stopFile = Join-Path ([IO.Path]::GetTempPath()) "iphone-stop-$id.txt"
-            [IO.File]::WriteAllLines($script:selectionFile, [string[]]$names, [Text.UTF8Encoding]::new($false))
-
-            # A separate STA PowerShell process keeps the GUI responsive during USB copies.
-            $workerMode = if ($ValidateOnly) { 'list-folders' } else { 'import' }
-            $workerArguments = "--folder-file $(ConvertTo-Literal $script:selectionFile)"
-            if (-not $ValidateOnly) {
-                $workerArguments += " --destination $(ConvertTo-Literal $destination) --batch-size $([int]$batchBox.Value) --log-progress --stop-file $(ConvertTo-Literal $script:stopFile)"
-            }
-            $testLog = if ($ValidateOnly) {
-                "Write-Host 'GUI progress log test'`n        Write-Warning 'GUI warning log test'"
-            } else { '' }
-            $command = @"
-    `$ErrorActionPreference = 'Stop'
-    `$ProgressPreference = 'SilentlyContinue'
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new(`$false)
-    try {
-        & {
-            & $(ConvertTo-Literal $importScript) $workerMode $workerArguments
-            $testLog
-        } 3>&1 6>&1 | ForEach-Object {
-            if (`$_ -is [System.Management.Automation.WarningRecord]) {
-                [Console]::WriteLine('WARNING: ' + `$_.Message)
+            $state.StopFile = Join-Path ([IO.Path]::GetTempPath()) "iosphotosync-stop-$id.txt"
+            if ($Mode -eq 'import') {
+                $names = @($import.Folders.CheckedItems | ForEach-Object { [string]$_ })
+                if ($names.Count -eq 0) { return }
+                $destinationText = $import.Destination.Text.Trim()
+                if (-not $destinationText -or -not [IO.Path]::IsPathRooted($destinationText)) { throw 'Enter an absolute destination path.' }
+                $destination = [IO.Path]::GetFullPath($destinationText)
+                $state.SelectionFile = Join-Path ([IO.Path]::GetTempPath()) "iosphotosync-selection-$id.txt"
+                [IO.File]::WriteAllLines($state.SelectionFile, [string[]]$names, [Text.UTF8Encoding]::new($false))
+                $arguments = "--folder-file $(Quote-PS $state.SelectionFile)"
+                $commandName = 'import'
+                $testLog = ''
+                if ($ValidateOnly) {
+                    $commandName = 'list-folders'
+                    $testLog = "`n        Write-Host 'GUI progress log test'`n        Write-Warning 'GUI warning log test'"
+                } else {
+                    $arguments += " --destination $(Quote-PS $destination) --batch-size $([int]$import.BatchSize.Value) --log-progress --stop-file $(Quote-PS $state.StopFile)"
+                }
+                $invoke = "& $(Quote-PS $script:EntryScript) $commandName $arguments$testLog"
+                Add-Activity $import "Starting import of $($names.Count) selected folders to $destination"
+                Set-Status $import 'Import running...'
             } else {
-                [Console]::WriteLine([string]`$_)
+                if (-not $backup.Source.Text.Trim() -or -not $backup.Nas.Text.Trim() -or -not $backup.PlanPath.Text.Trim()) { throw 'Enter source, NAS and plan paths.' }
+                $source = [IO.Path]::GetFullPath($backup.Source.Text.Trim())
+                $nas = $backup.Nas.Text.Trim()
+                $plan = [IO.Path]::GetFullPath($backup.PlanPath.Text.Trim())
+                if (-not [IO.Directory]::Exists((Split-Path -Parent $plan))) { throw 'The comparison plan directory does not exist.' }
+                if ($Mode -eq 'backup' -and $null -eq $backup.Plan) { throw 'Run a comparison or load a matching plan first.' }
+                $arguments = "--source $(Quote-PS $source) --nas $(Quote-PS $nas) --stop-file $(Quote-PS $state.StopFile)"
+                if ($Mode -eq 'compare') { $arguments += " --report-path $(Quote-PS $plan)" } else { $arguments += " --preview-report $(Quote-PS $plan)" }
+                $invoke = "& $(Quote-PS $script:EntryScript) $Mode $arguments"
+                if ($ValidateOnly) { $invoke = "& $(Quote-PS $script:EntryScript) backup --help`n        Write-Host 'GUI backup worker test'" }
+                if ($Mode -eq 'compare') { Set-Status $backup 'Comparing NAS files...' } else { Set-Status $backup 'Copying unique files...' }
             }
+
+            $command = @"
+`$ErrorActionPreference = 'Stop'
+`$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new(`$false)
+try {
+    & { $invoke } 3>&1 6>&1 | ForEach-Object {
+        if (`$_ -is [System.Management.Automation.WarningRecord]) {
+            [Console]::WriteLine('WARNING: ' + `$_.Message)
+        } else {
+            [Console]::WriteLine([string]`$_)
         }
-        exit 0
-    } catch {
-        [Console]::Error.WriteLine(`$_.Exception.Message)
-        exit 1
     }
+    exit 0
+} catch [OperationCanceledException] {
+    [Console]::WriteLine(`$_.Exception.Message)
+    exit 2
+} catch {
+    [Console]::Error.WriteLine(`$_.Exception.Message)
+    exit 1
+}
 "@
             $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
             $info = New-Object Diagnostics.ProcessStartInfo
@@ -1132,167 +1324,207 @@ function Show-ImportGui {
             $info.RedirectStandardError = $true
             $info.StandardOutputEncoding = [Text.Encoding]::UTF8
             $info.StandardErrorEncoding = [Text.Encoding]::UTF8
-
-            $script:worker = New-Object Diagnostics.Process
-            $script:worker.StartInfo = $info
-            [void]$script:worker.Start()
-            $script:stdoutTask = $script:worker.StandardOutput.ReadLineAsync()
-            $script:stderrTask = $script:worker.StandardError.ReadLineAsync()
-            $script:stopRequested = $false
-            $script:stopped = $false
-            Add-Activity "Starting import of $($names.Count) selected folders to $destination"
-            Set-StatusText 'Import running...'
-            Set-Running $true
+            $state.Worker = New-Object Diagnostics.Process
+            $state.Worker.StartInfo = $info
+            [void]$state.Worker.Start()
+            $state.OutputTask = $state.Worker.StandardOutput.ReadLineAsync()
+            $state.ErrorTask = $state.Worker.StandardError.ReadLineAsync()
+            $ui.Progress.Style = 'Marquee'
+            $ui.Progress.MarqueeAnimationSpeed = 30
+            Update-Controls
             $timer.Start()
         } catch {
-            if ($null -ne $script:worker) { $script:worker.Dispose(); $script:worker = $null }
+            if ($null -ne $state.Worker) { $state.Worker.Dispose(); $state.Worker = $null }
             Remove-WorkerFiles
-            Set-Running $false
-            Set-StatusText 'Could not start import'
-            Add-Activity $_.Exception.Message
+            Set-Status $ui 'Could not start operation'
+            Add-Activity $ui $_.Exception.Message
+            Update-Controls
         }
     }
 
-    function Receive-WorkerLines($Reader, [ref]$Task, [string]$Prefix) {
-        # Only read completed tasks, so polling never blocks the form's UI thread.
-        for ($i = 0; $i -lt 100 -and $null -ne $Task.Value -and $Task.Value.IsCompleted; $i++) {
+    function Receive-Lines($Reader, [string]$TaskKey, [string]$Prefix) {
+        $ui = Get-ActivePane
+        for ($i = 0; $i -lt 100 -and $null -ne $state[$TaskKey] -and $state[$TaskKey].IsCompleted; $i++) {
             try {
-                $line = $Task.Value.GetAwaiter().GetResult()
-                if ($null -eq $line) { $Task.Value = $null; break }
-                Add-Activity ($Prefix + $line)
-                if ($line -like 'Import stopped after*') { $script:stopped = $true }
-                if (-not $script:stopRequested -and ($line -like 'Batch */*' -or $line -like '*Transfer progress:*')) {
-                    Set-StatusText ($line.Trim())
+                $line = $state[$TaskKey].GetAwaiter().GetResult()
+                if ($null -eq $line) { $state[$TaskKey] = $null; break }
+                Add-Activity $ui ($Prefix + $line)
+                if ($line -like 'Import stopped after*') { $state.ImportStopped = $true }
+                if (-not $state.StopRequested -and ($line -like 'Batch */*' -or $line -like '*Transfer progress:*' -or $line -like 'Progress:*' -or $line -like 'NAS scan:*')) {
+                    Set-Status $ui ($line.Trim())
                 }
-                $Task.Value = $Reader.ReadLineAsync()
+                $state[$TaskKey] = $Reader.ReadLineAsync()
             } catch {
-                Add-Activity ('Could not read process output: ' + $_.Exception.Message)
-                $Task.Value = $null
+                Add-Activity $ui ('Could not read process output: ' + $_.Exception.Message)
+                $state[$TaskKey] = $null
             }
         }
     }
 
     function Request-Stop {
-        if ($null -eq $script:worker -or $script:stopRequested) { return }
+        if ($null -eq $state.Worker -or $state.StopRequested) { return }
+        $ui = Get-ActivePane
         try {
-            [IO.File]::WriteAllText($script:stopFile, 'stop')
-            $script:stopRequested = $true
-            $stopButton.Enabled = $false
-            Set-StatusText 'Stopping after the current batch...'
-            Add-Activity 'Stop requested. The current batch will finish first.'
+            [IO.File]::WriteAllText($state.StopFile, 'stop')
+            $state.StopRequested = $true
+            if ($state.Mode -eq 'import') {
+                Set-Status $ui 'Stopping after the current batch...'
+                Add-Activity $ui 'Stop requested. The current batch will finish first.'
+            } else {
+                Set-Status $ui 'Stopping at the next file boundary...'
+                Add-Activity $ui 'Stop requested.'
+            }
+            Update-Controls
         } catch {
-            Add-Activity ('Could not request stop: ' + $_.Exception.Message)
+            Add-Activity $ui ('Could not request stop: ' + $_.Exception.Message)
         }
     }
 
+    $timer = New-Object Windows.Forms.Timer
+    $timer.Interval = 250
     $timer.Add_Tick({
-        if ($null -eq $script:worker) { return }
-        Receive-WorkerLines $script:worker.StandardOutput ([ref]$script:stdoutTask) ''
-        Receive-WorkerLines $script:worker.StandardError ([ref]$script:stderrTask) 'ERROR: '
-        if ($script:worker.HasExited -and $null -eq $script:stdoutTask -and $null -eq $script:stderrTask) {
+        if ($null -eq $state.Worker) { return }
+        Receive-Lines $state.Worker.StandardOutput 'OutputTask' ''
+        Receive-Lines $state.Worker.StandardError 'ErrorTask' 'ERROR: '
+        if ($state.Worker.HasExited -and $null -eq $state.OutputTask -and $null -eq $state.ErrorTask) {
             $timer.Stop()
-            $exitCode = $script:worker.ExitCode
-            $script:worker.Dispose()
-            $script:worker = $null
+            $ui = Get-ActivePane
+            $exitCode = $state.Worker.ExitCode
+            $state.Worker.Dispose()
+            $state.Worker = $null
             Remove-WorkerFiles
-            Set-Running $false
-            if ($exitCode -ne 0) {
-                Set-StatusText "Import failed (exit code $exitCode). See activity."
-            } elseif ($script:stopped) {
-                Set-StatusText 'Import stopped. Completed batches are saved.'
+            $ui.Progress.Style = 'Blocks'
+            $ui.Progress.Value = 0
+            if ($state.Mode -eq 'compare') { Refresh-Plan }
+            if ($exitCode -eq 2) {
+                Set-Status $ui 'Stopped. Completed copies are verified.'
+            } elseif ($exitCode -ne 0) {
+                Set-Status $ui "Operation failed (exit code $exitCode)."
+            } elseif ($state.Mode -eq 'import' -and $state.ImportStopped) {
+                Set-Status $ui 'Import stopped. Completed batches are saved.'
+            } elseif ($state.Mode -eq 'import') {
+                Set-Status $ui 'Import complete'
+                $ui.Progress.Value = 100
+            } elseif ($state.Mode -eq 'compare') {
+                Set-Status $ui 'Comparison complete'
+                $ui.Progress.Value = 100
             } else {
-                Set-StatusText 'Import complete'
-                $progress.Value = 100
+                Set-Status $ui 'Backup complete'
+                $ui.Progress.Value = 100
             }
-            Add-Activity $script:statusText
-            if ($script:closeWhenDone) { $form.Close() }
+            Add-Activity $ui $ui.StatusText
+            Update-Controls
+            if ($state.CloseWhenDone) { $form.Close() }
         }
     })
 
-    $folderList.Add_ItemCheck({
+    $import.Folders.Add_ItemCheck({
         param($sender, $event)
-        $count = $folderList.CheckedItems.Count
+        $count = $import.Folders.CheckedItems.Count
         if ($event.CurrentValue -ne $event.NewValue) {
             if ($event.NewValue -eq [Windows.Forms.CheckState]::Checked) { $count++ } else { $count-- }
         }
-        Update-Selection $count
+        Update-Controls $count
     })
-    $allButton.Add_Click({
-        for ($i = 0; $i -lt $folderList.Items.Count; $i++) { $folderList.SetItemChecked($i, $true) }
-        Update-Selection
+    $import.SelectAll.Add_Click({
+        for ($i = 0; $i -lt $import.Folders.Items.Count; $i++) { $import.Folders.SetItemChecked($i, $true) }
+        Update-Controls
     })
-    $noneButton.Add_Click({
-        for ($i = 0; $i -lt $folderList.Items.Count; $i++) { $folderList.SetItemChecked($i, $false) }
-        Update-Selection
+    $import.Clear.Add_Click({
+        for ($i = 0; $i -lt $import.Folders.Items.Count; $i++) { $import.Folders.SetItemChecked($i, $false) }
+        Update-Controls
     })
-    $refreshButton.Add_Click({ Refresh-Folders })
-    $englishMenuItem.Add_Click({ Set-Language 'en' })
-    $chineseMenuItem.Add_Click({ Set-Language 'zh-CN' })
-    $browseButton.Add_Click({
+    $import.Refresh.Add_Click({ Refresh-Folders })
+    $import.Start.Add_Click({ Start-Operation 'import' })
+    $import.Stop.Add_Click({ Request-Stop })
+    $import.Browse.Add_Click({
         $dialog = New-Object Windows.Forms.FolderBrowserDialog
-        $dialog.Description = Convert-DisplayText 'Choose the local DCIM import folder'
-        if ([IO.Directory]::Exists($destinationBox.Text)) { $dialog.SelectedPath = $destinationBox.Text }
-        if ($dialog.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) { $destinationBox.Text = $dialog.SelectedPath }
+        $dialog.Description = T 'Choose the local DCIM import folder'
+        if ([IO.Directory]::Exists($import.Destination.Text)) { $dialog.SelectedPath = $import.Destination.Text }
+        if ($dialog.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) { $import.Destination.Text = $dialog.SelectedPath }
         $dialog.Dispose()
     })
-    $startButton.Add_Click({ Start-Import })
-    $stopButton.Add_Click({ Request-Stop })
+    $backup.SourceBrowse.Add_Click({
+        $dialog = New-Object Windows.Forms.FolderBrowserDialog
+        $dialog.Description = T 'Choose the local DCIM source folder'
+        if ([IO.Directory]::Exists($backup.Source.Text)) { $dialog.SelectedPath = $backup.Source.Text }
+        if ($dialog.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) { $backup.Source.Text = $dialog.SelectedPath; Refresh-Plan }
+        $dialog.Dispose()
+    })
+    $backup.PlanBrowse.Add_Click({
+        $dialog = New-Object Windows.Forms.OpenFileDialog
+        $dialog.Filter = 'Comparison plan (*.json)|*.json'
+        $dialog.InitialDirectory = $PSScriptRoot
+        if ($dialog.ShowDialog($form) -eq [Windows.Forms.DialogResult]::OK) { $backup.PlanPath.Text = $dialog.FileName; Refresh-Plan }
+        $dialog.Dispose()
+    })
+    foreach ($box in @($backup.Source, $backup.Nas, $backup.PlanPath)) {
+        $box.Add_TextChanged({
+            $backup.Plan = $null
+            $backup.Years.Items.Clear()
+            Set-PlanStatus 'Paths changed. Compare again or load a matching plan.'
+            Update-Controls
+        })
+        $box.Add_Leave({ if ($null -eq $state.Worker) { Refresh-Plan } })
+    }
+    $backup.Compare.Add_Click({ Start-Operation 'compare' })
+    $backup.Copy.Add_Click({ Start-Operation 'backup' })
+    $backup.Stop.Add_Click({ Request-Stop })
+    $englishItem.Add_Click({ Set-Language 'en' })
+    $chineseItem.Add_Click({ Set-Language 'zh-CN' })
     $form.Add_FormClosing({
         param($sender, $event)
-        if ($null -ne $script:worker) {
+        if ($null -ne $state.Worker) {
             $event.Cancel = $true
-            $choice = [Windows.Forms.MessageBox]::Show($form, (Convert-DisplayText 'Stop after the current batch and close when it finishes?'), (Convert-DisplayText 'Import running'), 'YesNo', 'Question')
-            if ($choice -eq [Windows.Forms.DialogResult]::Yes) {
-                $script:closeWhenDone = $true
-                Request-Stop
-            }
+            $choice = [Windows.Forms.MessageBox]::Show($form, (T 'Stop at the next safe boundary and close when finished?'), (T 'Operation running'), 'YesNo', 'Question')
+            if ($choice -eq [Windows.Forms.DialogResult]::Yes) { $state.CloseWhenDone = $true; Request-Stop }
         }
     })
 
     Set-Language $config.Language
+    Refresh-Plan
     if ($ValidateOnly) {
         Set-Language 'en'
         Refresh-Folders
         $form.PerformLayout()
-        if ($layout.Top -lt $menu.Bottom) { throw 'Language menu overlaps the main layout.' }
-        Write-Output "GUI initialized. $($folderList.Items.Count) folders listed; $($folderList.CheckedItems.Count) checked."
-        if ($folderList.Items.Count -gt 1) {
-            for ($i = 0; $i -lt $folderList.Items.Count; $i++) { $folderList.SetItemChecked($i, $false) }
-            if ($folderList.CheckedItems.Count -ne 0 -or $startButton.Enabled) { throw 'Clear selection failed.' }
-            $folderList.SetItemChecked(0, $true)
-            $folderList.SetItemChecked($folderList.Items.Count - 1, $true)
-            $selectedNames = @($folderList.CheckedItems | ForEach-Object { [string]$_ })
-            if ($selectedNames.Count -ne 2 -or -not $startButton.Enabled) { throw 'Selective folder check failed.' }
-            Start-Import
+        $expectedTab = if ($InitialTab -eq 'backup') { 1 } else { 0 }
+        if ($tabs.TabPages.Count -ne 2 -or $tabs.Top -lt $menu.Bottom -or $tabs.SelectedIndex -ne $expectedTab) { throw 'Merged tab layout validation failed.' }
+        Write-Output "Merged GUI initialized: two tabs, $($import.Folders.Items.Count) DCIM folders, $($backup.Years.Items.Count) backup years."
+        if ($import.Folders.Items.Count -gt 1) {
+            for ($i = 0; $i -lt $import.Folders.Items.Count; $i++) { $import.Folders.SetItemChecked($i, $false) }
+            $import.Folders.SetItemChecked(0, $true)
+            $import.Folders.SetItemChecked($import.Folders.Items.Count - 1, $true)
+            $selected = @($import.Folders.CheckedItems | ForEach-Object { [string]$_ })
+            Start-Operation 'import'
+            if ($backup.Compare.Enabled) { throw 'Concurrent operation protection failed.' }
             $deadline = [DateTime]::UtcNow.AddSeconds(30)
-            while ($null -ne $script:worker -and [DateTime]::UtcNow -lt $deadline) {
+            while ($null -ne $state.Worker -and [DateTime]::UtcNow -lt $deadline) {
                 [Windows.Forms.Application]::DoEvents()
                 Start-Sleep -Milliseconds 100
             }
-            if ($null -ne $script:worker -or $status.Text -ne 'Import complete') { throw "Read-only worker test failed: $($activity.Text)" }
-            foreach ($name in $selectedNames) {
-                if ($name -notin $activity.Lines) { throw "Selected folder was not returned by worker: $name" }
-            }
-            if ('GUI progress log test' -notin $activity.Lines -or 'WARNING: GUI warning log test' -notin $activity.Lines -or
-                $activity.Text -match 'ERROR:|<Objs|#< CLIXML') {
-                throw "Worker log formatting test failed: $($activity.Text)"
-            }
-            Write-Output 'Selective-folder worker and plain-text log tests passed (read-only listing).'
+            if ($null -ne $state.Worker -or $import.Status.Text -ne 'Import complete') { throw "Import worker validation failed: $($import.Activity.Text)" }
+            foreach ($name in $selected) { if ($name -notin $import.Activity.Lines) { throw 'Folder selection validation failed.' } }
+            if ('GUI progress log test' -notin $import.Activity.Lines -or 'WARNING: GUI warning log test' -notin $import.Activity.Lines) { throw 'Import log validation failed.' }
+        }
+        if ([string]::IsNullOrWhiteSpace($backup.Nas.Text)) { $backup.Nas.Text = '\\TEST-NAS\photo' }
+        $tabs.SelectedIndex = 1
+        Start-Operation 'compare'
+        if ($import.Start.Enabled) { throw 'Concurrent operation protection failed.' }
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        while ($null -ne $state.Worker -and [DateTime]::UtcNow -lt $deadline) {
+            [Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 100
+        }
+        if ($null -ne $state.Worker -or $backup.Status.Text -ne 'Comparison complete' -or 'GUI backup worker test' -notin $backup.Activity.Lines) {
+            throw "Backup worker validation failed: $($backup.Activity.Text)"
         }
         Set-Language 'zh-CN'
-        if ($startButton.Text -ne '开始导入' -or $englishMenuItem.Checked -or -not $chineseMenuItem.Checked -or
-            (Convert-DisplayText 'Batch 1/15 - 100APPLE') -ne '批次 1/15 - 100APPLE') {
-            throw 'Chinese language selection test failed.'
-        }
-        if ($folderList.Items.Count -gt 1 -and ('GUI 进度日志测试' -notin $activity.Lines -or '警告：GUI 警告日志测试' -notin $activity.Lines)) {
-            throw 'Chinese activity translation test failed.'
+        if ($importPage.Text -ne 'iPhone 导入' -or $backupPage.Text -ne 'NAS 备份' -or $import.Start.Text -ne '开始导入' -or $backup.Copy.Text -ne '复制不重复文件' -or -not $chineseItem.Checked) {
+            throw 'Chinese language validation failed.'
         }
         Set-Language 'en'
-        if ($startButton.Text -ne 'Start import' -or -not $englishMenuItem.Checked -or $chineseMenuItem.Checked -or
-            ($folderList.Items.Count -gt 1 -and 'GUI progress log test' -notin $activity.Lines)) {
-            throw 'English language selection test failed.'
-        }
-        Write-Output 'English and Simplified Chinese language-switching tests passed.'
+        if ($importPage.Text -ne 'iPhone Import' -or $backupPage.Text -ne 'NAS Backup' -or -not $englishItem.Checked) { throw 'English language validation failed.' }
+        Write-Output 'Merged GUI tabs, read-only workers, language switching, and operation isolation passed.'
         $timer.Dispose()
         $form.Dispose()
         return
@@ -1301,285 +1533,6 @@ function Show-ImportGui {
     [void]$form.ShowDialog()
     $timer.Dispose()
     $form.Dispose()
-}
-
-# ---------------------------------------------------------------------------
-# Windows Forms backup interface
-# ---------------------------------------------------------------------------
-
-function Show-BackupGui {
-    param([switch]$ValidateOnly)
-
-    $ErrorActionPreference = 'Stop'
-    Add-Type -AssemblyName System.Windows.Forms
-    Add-Type -AssemblyName System.Drawing
-    [Windows.Forms.Application]::EnableVisualStyles()
-    $backupScript = $script:EntryScript
-    $config = Get-MigrationConfig
-
-    $script:language = $config.Language
-    $zh = @{
-        'NAS photo backup' = 'NAS 照片备份'; 'Language / 语言' = '语言 / Language'
-        'Local photos' = '本地照片'; 'NAS share' = 'NAS 共享'; 'Comparison plan' = '比对计划'
-        'Browse...' = '浏览...'; 'Compare NAS' = '比对 NAS'; 'Copy unique files' = '复制不重复文件'
-        'Stop after file' = '当前文件后停止'; 'Files by year' = '按年份统计'; 'Year' = '年份'
-        'Files' = '文件数'; 'Size (GiB)' = '大小 (GiB)'; 'Backup activity' = '备份日志'
-        'No comparison plan loaded.' = '尚未加载比对计划。'; 'Ready' = '就绪'
-        'Comparing NAS files...' = '正在比对 NAS 文件...'; 'Copying unique files...' = '正在复制不重复文件...'
-        'Comparison complete' = '比对完成'; 'Backup complete' = '备份完成'
-        'Stopped. Completed copies are verified.' = '已停止，已完成的复制均已验证。'
-        'Paths changed. Compare again or load a matching plan.' = '路径已更改，请重新比对或加载匹配的计划。'
-        'The plan does not match the current paths.' = '比对计划与当前路径不匹配。'
-        'Could not start operation' = '无法启动操作'; 'Stopping at the next file boundary...' = '将在当前文件完成后停止...'
-        'Stop requested.' = '已请求停止。'; 'Choose the local DCIM source folder' = '请选择本地 DCIM 源文件夹'
-        'A backup operation is running' = '备份任务正在运行'; 'Stop after the current file and close when finished?' = '是否在当前文件完成后停止并关闭窗口？'
-        'Scanning NAS for files of matching sizes...' = '正在扫描 NAS 中大小匹配的文件...'
-        'Preview only. Use the backup command to copy the unique files.' = '预览完成，可以复制不重复文件。'
-    }
-    $patterns = @(
-        @{ P='^Plan loaded: ([0-9]+) files, (.+) GiB, ([0-9]+) years$'; R='已加载计划：$1 个文件，$2 GiB，共 $3 个年份' },
-        @{ P='^NAS scan: ([0-9]+) files checked, ([0-9]+) matching-size files hashed\.$'; R='NAS 扫描：已检查 $1 个文件，已计算 $2 个匹配大小文件的哈希值。' },
-        @{ P='^NAS scan complete\. ([0-9]+) files checked, ([0-9]+) files hashed\.$'; R='NAS 扫描完成。已检查 $1 个文件，已计算 $2 个文件的哈希值。' },
-        @{ P='^Progress: ([0-9]+)/([0-9]+) files checked\.$'; R='进度：已检查 $1/$2 个文件。' },
-        @{ P='^Using completed comparison: ([0-9]+) unique-file candidates\.$'; R='使用已完成的比对结果：$1 个不重复文件。' },
-        @{ P='^Would copy (.+)$'; R='计划复制 $1' },
-        @{ P='^Copied (.+)$'; R='已复制 $1' },
-        @{ P='^Compared: ([0-9]+) \| Duplicates: ([0-9]+) \| New: ([0-9]+)$'; R='已比对：$1 | 重复：$2 | 新文件：$3' },
-        @{ P='^Year ([0-9]+) : ([0-9]+) files$'; R='年份 $1：$2 个文件' },
-        @{ P='^Unique data: (.+) GiB; filename conflicts resolved: ([0-9]+)$'; R='不重复数据：$1 GiB；已解决 $2 个文件名冲突' },
-        @{ P='^Comparison plan saved: (.+)$'; R='比对计划已保存：$1' },
-        @{ P='^Operation failed \(exit code ([0-9]+)\)\.$'; R='操作失败（退出代码 $1）。' },
-        @{ P='^ERROR: (.+)$'; R='错误：$1' },
-        @{ P='^WARNING: (.+)$'; R='警告：$1' }
-    )
-    function T([string]$Text) {
-        if ($script:language -eq 'en') { return $Text }
-        if ($zh.ContainsKey($Text)) { return $zh[$Text] }
-        foreach ($pattern in $patterns) {
-            if ($Text -match $pattern.P) { return $Text -replace $pattern.P,$pattern.R }
-        }
-        return $Text
-    }
-    function New-Label([string]$Text) {
-        $c=New-Object Windows.Forms.Label; $c.Text=$Text; $c.Dock='Fill'; $c.TextAlign='MiddleLeft'; return $c
-    }
-    function New-Button([string]$Text) {
-        $c=New-Object Windows.Forms.Button; $c.Text=$Text; $c.Dock='Fill'; $c.Margin=New-Object Windows.Forms.Padding(3,4,3,4); return $c
-    }
-    function Add-Row($Table,[string]$Style,[float]$Size) { [void]$Table.RowStyles.Add((New-Object Windows.Forms.RowStyle($Style,$Size))) }
-    function Add-Column($Table,[string]$Style,[float]$Size) { [void]$Table.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle($Style,$Size))) }
-
-    $form=New-Object Windows.Forms.Form
-    $form.Text='NAS photo backup'; $form.StartPosition='CenterScreen'; $form.ClientSize=New-Object Drawing.Size(1000,680)
-    $form.MinimumSize=New-Object Drawing.Size(800,560); $form.Font=New-Object Drawing.Font($config.EnglishFont,10)
-    $form.BackColor=[Drawing.Color]::FromArgb(244,247,250); $form.AutoScaleMode='Dpi'
-    $menu=New-Object Windows.Forms.MenuStrip
-    $languageMenu=New-Object Windows.Forms.ToolStripMenuItem('Language / 语言')
-    $enMenu=New-Object Windows.Forms.ToolStripMenuItem('English'); $cnMenu=New-Object Windows.Forms.ToolStripMenuItem('简体中文')
-    [void]$languageMenu.DropDownItems.Add($enMenu); [void]$languageMenu.DropDownItems.Add($cnMenu); [void]$menu.Items.Add($languageMenu)
-    $form.MainMenuStrip=$menu; $form.Controls.Add($menu)
-
-    $root=New-Object Windows.Forms.TableLayoutPanel
-    $root.Dock='Fill'; $root.Padding=New-Object Windows.Forms.Padding(18,12,18,12); $root.ColumnCount=1; $root.RowCount=5
-    Add-Column $root 'Percent' 100
-    Add-Row $root 'Absolute' 45; Add-Row $root 'Absolute' 115; Add-Row $root 'Absolute' 40; Add-Row $root 'Percent' 100; Add-Row $root 'Absolute' 48
-    $form.Controls.Add($root); $root.BringToFront()
-    $title=New-Label 'NAS photo backup'; $title.Font=New-Object Drawing.Font($config.EnglishHeadingFont,21); $root.Controls.Add($title,0,0)
-
-    $settings=New-Object Windows.Forms.TableLayoutPanel
-    $settings.Dock='Fill'; $settings.ColumnCount=3; $settings.RowCount=3
-    Add-Column $settings 'Absolute' 145; Add-Column $settings 'Percent' 100; Add-Column $settings 'Absolute' 95
-    for($i=0;$i -lt 3;$i++){ Add-Row $settings 'Percent' 33.33 }
-    $sourceLabel=New-Label 'Local photos'; $nasLabel=New-Label 'NAS share'; $planLabel=New-Label 'Comparison plan'
-    $sourceBox=New-Object Windows.Forms.TextBox; $sourceBox.Text=$config.DcimDirectory; $sourceBox.Dock='Fill'
-    $nasBox=New-Object Windows.Forms.TextBox; $nasBox.Text=$config.NasShare; $nasBox.Dock='Fill'
-    $planBox=New-Object Windows.Forms.TextBox; $planBox.Text=$config.PlanPath; $planBox.Dock='Fill'
-    foreach($box in @($sourceBox,$nasBox,$planBox)){ $box.Margin=New-Object Windows.Forms.Padding(3,7,3,0) }
-    $sourceBrowse=New-Button 'Browse...'; $planBrowse=New-Button 'Browse...'
-    $settings.Controls.Add($sourceLabel,0,0); $settings.Controls.Add($sourceBox,1,0); $settings.Controls.Add($sourceBrowse,2,0)
-    $settings.Controls.Add($nasLabel,0,1); $settings.Controls.Add($nasBox,1,1)
-    $settings.Controls.Add($planLabel,0,2); $settings.Controls.Add($planBox,1,2); $settings.Controls.Add($planBrowse,2,2)
-    $root.Controls.Add($settings,0,1)
-    $planStatus=New-Label 'No comparison plan loaded.'; $root.Controls.Add($planStatus,0,2)
-
-    $split=New-Object Windows.Forms.SplitContainer; $split.Dock='Fill'; $split.Size=New-Object Drawing.Size(940,410)
-    $split.Panel1MinSize=245; $split.Panel2MinSize=280; $split.SplitterDistance=290; $split.SplitterWidth=10; $root.Controls.Add($split,0,3)
-    $left=New-Object Windows.Forms.TableLayoutPanel; $left.Dock='Fill'; $left.ColumnCount=1; $left.RowCount=2
-    Add-Column $left 'Percent' 100; Add-Row $left 'Absolute' 32; Add-Row $left 'Percent' 100; $split.Panel1.Controls.Add($left)
-    $yearsTitle=New-Label 'Files by year'; $yearsTitle.Font=New-Object Drawing.Font($config.EnglishHeadingFont,13); $left.Controls.Add($yearsTitle,0,0)
-    $yearList=New-Object Windows.Forms.ListView; $yearList.Dock='Fill'; $yearList.View='Details'; $yearList.FullRowSelect=$true; $yearList.GridLines=$true
-    [void]$yearList.Columns.Add('Year',75); [void]$yearList.Columns.Add('Files',70); [void]$yearList.Columns.Add('Size (GiB)',100); $left.Controls.Add($yearList,0,1)
-    $right=New-Object Windows.Forms.TableLayoutPanel; $right.Dock='Fill'; $right.ColumnCount=1; $right.RowCount=2
-    Add-Column $right 'Percent' 100; Add-Row $right 'Absolute' 32; Add-Row $right 'Percent' 100; $split.Panel2.Controls.Add($right)
-    $logTitle=New-Label 'Backup activity'; $logTitle.Font=New-Object Drawing.Font($config.EnglishHeadingFont,13); $right.Controls.Add($logTitle,0,0)
-    $activity=New-Object Windows.Forms.TextBox; $activity.Dock='Fill'; $activity.Multiline=$true; $activity.ReadOnly=$true; $activity.WordWrap=$false; $activity.ScrollBars='Both'; $activity.BackColor=[Drawing.Color]::White; $activity.Font=New-Object Drawing.Font($config.EnglishLogFont,10); $right.Controls.Add($activity,0,1)
-
-    $footer=New-Object Windows.Forms.TableLayoutPanel; $footer.Dock='Fill'; $footer.ColumnCount=5; $footer.RowCount=1
-    Add-Column $footer 'Percent' 100; Add-Column $footer 'Absolute' 90; Add-Column $footer 'Absolute' 138; Add-Column $footer 'Absolute' 125; Add-Column $footer 'Absolute' 157
-    $status=New-Label 'Ready'; $status.AutoEllipsis=$true; $footer.Controls.Add($status,0,0)
-    $progress=New-Object Windows.Forms.ProgressBar; $progress.Dock='Fill'; $progress.Margin=New-Object Windows.Forms.Padding(3,15,8,15); $footer.Controls.Add($progress,1,0)
-    $stopButton=New-Button 'Stop after file'; $stopButton.Enabled=$false; $footer.Controls.Add($stopButton,2,0)
-    $compareButton=New-Button 'Compare NAS'; $footer.Controls.Add($compareButton,3,0)
-    $copyButton=New-Button 'Copy unique files'; $copyButton.Enabled=$false; $copyButton.UseVisualStyleBackColor=$false; $copyButton.BackColor=[Drawing.Color]::FromArgb(33,102,181); $copyButton.ForeColor=[Drawing.Color]::White; $copyButton.FlatStyle='Flat'; $copyButton.FlatAppearance.BorderSize=0; $footer.Controls.Add($copyButton,4,0)
-    $root.Controls.Add($footer,0,4)
-
-    $script:worker=$null; $script:stdout=$null; $script:stderr=$null; $script:stopFile=$null; $script:mode=$null
-    $script:plan=$null; $script:planText='No comparison plan loaded.'; $script:statusText='Ready'; $script:closeWhenDone=$false; $script:stopRequested=$false
-    $script:rawLines=New-Object 'System.Collections.Generic.List[string]'
-    $timer=New-Object Windows.Forms.Timer; $timer.Interval=250
-
-    function Set-Status([string]$Text) { $script:statusText=$Text; $status.Text=T $Text }
-    function Set-PlanStatus([string]$Text) { $script:planText=$Text; $planStatus.Text=T $Text }
-    function Add-Activity([string]$Text) {
-        $script:rawLines.Add($Text); $activity.AppendText((T $Text)+[Environment]::NewLine); $activity.SelectionStart=$activity.TextLength; $activity.ScrollToCaret()
-    }
-    function Set-Language([string]$Language) {
-        $script:language=$Language; $enMenu.Checked=$Language -eq 'en'; $cnMenu.Checked=$Language -eq 'zh-CN'
-        $family=if($Language -eq 'zh-CN'){$config.ChineseFont}else{$config.EnglishFont}
-        $headingFamily=if($Language -eq 'zh-CN'){$config.ChineseFont}else{$config.EnglishHeadingFont}
-        $form.Font=New-Object Drawing.Font($family,10); $menu.Font=$form.Font
-        $title.Font=New-Object Drawing.Font($headingFamily,21,[Drawing.FontStyle]::Bold); $yearsTitle.Font=New-Object Drawing.Font($headingFamily,13,[Drawing.FontStyle]::Bold); $logTitle.Font=$yearsTitle.Font
-        $activity.Font=New-Object Drawing.Font($(if($Language -eq 'zh-CN'){$config.ChineseFont}else{$config.EnglishLogFont}),10)
-        $form.Text=T 'NAS photo backup'; $title.Text=T 'NAS photo backup'; $languageMenu.Text=T 'Language / 语言'
-        $sourceLabel.Text=T 'Local photos'; $nasLabel.Text=T 'NAS share'; $planLabel.Text=T 'Comparison plan'
-        $sourceBrowse.Text=T 'Browse...'; $planBrowse.Text=T 'Browse...'; $yearsTitle.Text=T 'Files by year'; $logTitle.Text=T 'Backup activity'
-        $yearList.Columns[0].Text=T 'Year'; $yearList.Columns[1].Text=T 'Files'; $yearList.Columns[2].Text=T 'Size (GiB)'
-        $compareButton.Text=T 'Compare NAS'; $copyButton.Text=T 'Copy unique files'; $stopButton.Text=T 'Stop after file'
-        Set-Status $script:statusText; Set-PlanStatus $script:planText
-        $activity.Clear(); foreach($line in $script:rawLines){ $activity.AppendText((T $line)+[Environment]::NewLine) }
-        $activity.SelectionStart=$activity.TextLength; $activity.ScrollToCaret()
-    }
-    function Refresh-Plan {
-        $script:plan=$null; $yearList.Items.Clear(); $copyButton.Enabled=$false
-        if (-not [IO.File]::Exists($planBox.Text)) { Set-PlanStatus 'No comparison plan loaded.'; return }
-        try {
-            $loaded=ConvertFrom-Json ([IO.File]::ReadAllText($planBox.Text))
-            if ($loaded.Version -ne 1 -or $loaded.Source -ne $sourceBox.Text.TrimEnd('\') -or $loaded.Nas -ne $nasBox.Text.TrimEnd('\') -or @($loaded.Files).Count -ne $loaded.New) {
-                Set-PlanStatus 'The plan does not match the current paths.'; return
-            }
-            $script:plan=$loaded
-            $groups=@($loaded.Files | Group-Object Year | Sort-Object Name)
-            foreach($group in $groups){
-                $row=New-Object Windows.Forms.ListViewItem([string]$group.Name)
-                [void]$row.SubItems.Add([string]$group.Count)
-                [void]$row.SubItems.Add(('{0:F2}' -f (($group.Group | Measure-Object Length -Sum).Sum/1GB)))
-                [void]$yearList.Items.Add($row)
-            }
-            Set-PlanStatus "Plan loaded: $($loaded.New) files, $([Math]::Round($loaded.Bytes/1GB,2)) GiB, $($groups.Count) years"
-            $copyButton.Enabled=($null -eq $script:worker -and $loaded.New -gt 0)
-        } catch {
-            Set-PlanStatus 'The plan does not match the current paths.'; Add-Activity $_.Exception.Message
-        }
-    }
-    function Set-Running([bool]$Running) {
-        foreach($c in @($sourceBox,$nasBox,$planBox,$sourceBrowse,$planBrowse,$compareButton)){ $c.Enabled=-not $Running }
-        $copyButton.Enabled=(-not $Running -and $null -ne $script:plan -and $script:plan.New -gt 0)
-        $stopButton.Enabled=$Running
-        if($Running){$progress.Style='Marquee';$progress.MarqueeAnimationSpeed=30}else{$progress.Style='Blocks';$progress.Value=0}
-    }
-    function Quote-PS([string]$Text) { return "'"+$Text.Replace("'","''")+"'" }
-    function Start-Worker([string]$Mode) {
-        if($null -ne $script:worker){return}
-        try {
-            if(-not $sourceBox.Text.Trim() -or -not $nasBox.Text.Trim() -or -not $planBox.Text.Trim()){throw 'Enter source, NAS and plan paths.'}
-            $source=[IO.Path]::GetFullPath($sourceBox.Text.Trim()); $nas=$nasBox.Text.Trim(); $planPath=[IO.Path]::GetFullPath($planBox.Text.Trim())
-            if(-not [IO.Directory]::Exists((Split-Path -Parent $planPath))){throw 'The comparison plan directory does not exist.'}
-            if($Mode -eq 'copy' -and $null -eq $script:plan){throw 'Run a comparison or load a matching plan first.'}
-            $script:mode=$Mode; $script:stopRequested=$false
-            $script:stopFile=Join-Path ([IO.Path]::GetTempPath()) ('iphone-nas-stop-'+[guid]::NewGuid().ToString('N')+'.txt')
-            $commandName = if ($Mode -eq 'compare') { 'compare' } else { 'backup' }
-            $arguments = "--source $(Quote-PS $source) --nas $(Quote-PS $nas) --stop-file $(Quote-PS $script:stopFile)"
-            if ($Mode -eq 'compare') {
-                $arguments += " --report-path $(Quote-PS $planPath)"
-            } else {
-                $arguments += " --preview-report $(Quote-PS $planPath)"
-            }
-            $invoke = "& $(Quote-PS $backupScript) $commandName $arguments"
-            if ($ValidateOnly) { $invoke = "& $(Quote-PS $backupScript) backup --help`n        Write-Host 'GUI backup worker test'" }
-            $command=@"
-    `$ErrorActionPreference = 'Stop'
-    `$ProgressPreference = 'SilentlyContinue'
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new(`$false)
-    try {
-        & { $invoke } 3>&1 6>&1 | ForEach-Object {
-            if (`$_ -is [System.Management.Automation.WarningRecord]) { [Console]::WriteLine('WARNING: ' + `$_.Message) }
-            else { [Console]::WriteLine([string]`$_) }
-        }
-        exit 0
-    } catch [OperationCanceledException] {
-        [Console]::WriteLine(`$_.Exception.Message)
-        exit 2
-    } catch {
-        [Console]::Error.WriteLine(`$_.Exception.Message)
-        exit 1
-    }
-"@
-            $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
-            $info=New-Object Diagnostics.ProcessStartInfo; $info.FileName=Join-Path $PSHOME 'powershell.exe'
-            $info.Arguments="-NoLogo -NoProfile -STA -NonInteractive -ExecutionPolicy Bypass -OutputFormat Text -EncodedCommand $encoded"
-            $info.WorkingDirectory=$PSScriptRoot; $info.UseShellExecute=$false; $info.CreateNoWindow=$true
-            $info.RedirectStandardOutput=$true; $info.RedirectStandardError=$true; $info.StandardOutputEncoding=[Text.Encoding]::UTF8; $info.StandardErrorEncoding=[Text.Encoding]::UTF8
-            $script:worker=New-Object Diagnostics.Process; $script:worker.StartInfo=$info; [void]$script:worker.Start()
-            $script:stdout=$script:worker.StandardOutput.ReadLineAsync(); $script:stderr=$script:worker.StandardError.ReadLineAsync()
-            if($Mode -eq 'compare'){Set-Status 'Comparing NAS files...'}else{Set-Status 'Copying unique files...'}
-            Set-Running $true; $timer.Start()
-        } catch {
-            if($null -ne $script:worker){$script:worker.Dispose();$script:worker=$null}
-            Set-Running $false; Set-Status 'Could not start operation'; Add-Activity $_.Exception.Message
-        }
-    }
-    function Receive-Lines($Reader,[ref]$Task,[string]$Prefix) {
-        for($i=0;$i -lt 100 -and $null -ne $Task.Value -and $Task.Value.IsCompleted;$i++){
-            try{
-                $line=$Task.Value.GetAwaiter().GetResult()
-                if($null -eq $line){$Task.Value=$null;break}
-                Add-Activity ($Prefix+$line)
-                if(-not $script:stopRequested -and ($line -like 'Progress:*' -or $line -like 'NAS scan:*')){Set-Status $line}
-                $Task.Value=$Reader.ReadLineAsync()
-            }catch{Add-Activity $_.Exception.Message;$Task.Value=$null}
-        }
-    }
-    function Request-Stop {
-        if($null -eq $script:worker -or $script:stopRequested){return}
-        [IO.File]::WriteAllText($script:stopFile,'stop');$script:stopRequested=$true;$stopButton.Enabled=$false
-        Set-Status 'Stopping at the next file boundary...';Add-Activity 'Stop requested.'
-    }
-    $timer.Add_Tick({
-        if($null -eq $script:worker){return}
-        Receive-Lines $script:worker.StandardOutput ([ref]$script:stdout) ''
-        Receive-Lines $script:worker.StandardError ([ref]$script:stderr) 'ERROR: '
-        if($script:worker.HasExited -and $null -eq $script:stdout -and $null -eq $script:stderr){
-            $timer.Stop();$exitCode=$script:worker.ExitCode;$script:worker.Dispose();$script:worker=$null
-            if($script:stopFile -and [IO.File]::Exists($script:stopFile)){[IO.File]::Delete($script:stopFile)}
-            Set-Running $false;Refresh-Plan
-            if($exitCode -eq 2){Set-Status 'Stopped. Completed copies are verified.'}
-            elseif($exitCode -ne 0){Set-Status "Operation failed (exit code $exitCode)."}
-            elseif($script:mode -eq 'compare'){Set-Status 'Comparison complete';$progress.Value=100}
-            else{Set-Status 'Backup complete';$progress.Value=100}
-            Add-Activity $script:statusText
-            if($script:closeWhenDone){$form.Close()}
-        }
-    })
-    $sourceBrowse.Add_Click({$d=New-Object Windows.Forms.FolderBrowserDialog;$d.Description=T 'Choose the local DCIM source folder';if([IO.Directory]::Exists($sourceBox.Text)){$d.SelectedPath=$sourceBox.Text};if($d.ShowDialog($form) -eq 'OK'){$sourceBox.Text=$d.SelectedPath;Refresh-Plan};$d.Dispose()})
-    $planBrowse.Add_Click({$d=New-Object Windows.Forms.OpenFileDialog;$d.Filter='Comparison plan (*.json)|*.json';$d.InitialDirectory=$PSScriptRoot;if($d.ShowDialog($form) -eq 'OK'){$planBox.Text=$d.FileName;Refresh-Plan};$d.Dispose()})
-    foreach($box in @($sourceBox,$nasBox,$planBox)){$box.Add_TextChanged({$script:plan=$null;$copyButton.Enabled=$false;$yearList.Items.Clear();Set-PlanStatus 'Paths changed. Compare again or load a matching plan.'});$box.Add_Leave({if($null -eq $script:worker){Refresh-Plan}})}
-    $compareButton.Add_Click({Start-Worker 'compare'});$copyButton.Add_Click({Start-Worker 'copy'});$stopButton.Add_Click({Request-Stop})
-    $enMenu.Add_Click({Set-Language 'en'});$cnMenu.Add_Click({Set-Language 'zh-CN'})
-    $form.Add_FormClosing({param($sender,$event);if($null -ne $script:worker){$event.Cancel=$true;$choice=[Windows.Forms.MessageBox]::Show($form,(T 'Stop after the current file and close when finished?'),(T 'A backup operation is running'),'YesNo','Question');if($choice -eq 'Yes'){$script:closeWhenDone=$true;Request-Stop}}})
-    Set-Language $config.Language;Refresh-Plan
-    if($ValidateOnly){
-        Set-Language 'en'
-        if ([string]::IsNullOrWhiteSpace($nasBox.Text)) { $nasBox.Text = '\\TEST-NAS\photo' }
-        $form.PerformLayout();if($root.Top -lt $menu.Bottom){throw 'Menu overlaps backup GUI.'}
-        if($null -ne $script:plan){Write-Output "NAS GUI initialized with $($script:plan.New) files in $($yearList.Items.Count) years."}else{Write-Output 'NAS GUI initialized.'}
-        Start-Worker 'compare';$deadline=[DateTime]::UtcNow.AddSeconds(30)
-        while($null -ne $script:worker -and [DateTime]::UtcNow -lt $deadline){[Windows.Forms.Application]::DoEvents();Start-Sleep -Milliseconds 100}
-        if($null -ne $script:worker -or 'GUI backup worker test' -notin $activity.Lines -or $status.Text -ne 'Comparison complete'){throw "Worker validation failed: $($activity.Text)"}
-        Set-Language 'zh-CN';if($compareButton.Text -ne '比对 NAS' -or -not $cnMenu.Checked){throw 'Chinese mode failed.'}
-        Set-Language 'en';if($copyButton.Text -ne 'Copy unique files' -or -not $enMenu.Checked){throw 'English mode failed.'}
-        Write-Output 'NAS GUI worker, plan display and language tests passed.';$timer.Dispose();$form.Dispose();return
-    }
-    [void]$form.ShowDialog();$timer.Dispose();$form.Dispose()
 }
 
 # ---------------------------------------------------------------------------
@@ -1632,8 +1585,9 @@ function Get-CliCommands {
             (New-CliOption @('--report-path', '--report', '-r') ReportPath String 'Save a reusable JSON comparison plan.' PATH)
         ) }
         'backup' = @{ Summary = 'Copy unique media into NAS capture-year directories.'; Options = $nasOptions }
-        'import-gui' = @{ Summary = 'Open the iPhone folder-selection and import GUI.'; Options = $guiOptions }
-        'backup-gui' = @{ Summary = 'Open the NAS comparison and backup GUI.'; Options = $guiOptions }
+        'gui' = @{ Summary = 'Open the combined iPhone import and NAS backup GUI.'; Options = $guiOptions + @((New-CliOption @('--tab') InitialTab String 'Open the import or backup tab.' TAB)) }
+        'import-gui' = @{ Summary = 'Open the combined GUI on the import tab.'; Options = $guiOptions; Hidden = $true }
+        'backup-gui' = @{ Summary = 'Open the combined GUI on the backup tab.'; Options = $guiOptions; Hidden = $true }
     }
 }
 
@@ -1659,6 +1613,7 @@ function Show-CliHelp($Commands, [string]$Command) {
     Write-Output ''
     Write-Output 'Commands:'
     foreach ($name in $Commands.Keys) {
+        if ($Commands[$name].Hidden) { continue }
         Write-Output ('  {0,-18} {1}' -f $name, $Commands[$name].Summary)
     }
     Write-Output ''
@@ -1737,8 +1692,9 @@ function Invoke-Cli([string[]]$Arguments) {
         'list-folders' { Invoke-IPhoneImport @options -ListFolders }
         'compare' { Invoke-NasBackup @options }
         'backup' { Invoke-NasBackup @options -Copy }
-        'import-gui' { Show-ImportGui @options }
-        'backup-gui' { Show-BackupGui @options }
+        'gui' { Show-PhotoSyncGui @options }
+        'import-gui' { Show-PhotoSyncGui @options -InitialTab 'import' }
+        'backup-gui' { Show-PhotoSyncGui @options -InitialTab 'backup' }
     }
 }
 

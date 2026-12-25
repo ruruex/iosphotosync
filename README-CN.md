@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-本项目用于将通过 USB 连接到 Windows 的 iPhone 中的照片和视频导入电脑，然后将群晖 NAS 中尚不存在的文件备份到 NAS。项目通过统一的 `iosphotosync.ps1` 入口提供 Windows PowerShell 图形界面和命令行子命令，无需编译。
+本项目用于将通过 USB 连接到 Windows 的 iPhone 中的照片和视频导入电脑，然后将群晖 NAS 中尚不存在的文件备份到 NAS。项目通过统一的 `iosphotosync.ps1` 入口提供统一的双标签 Windows PowerShell 图形界面和命令行子命令，无需编译。
 
 ## 使用前准备
 
@@ -37,10 +37,10 @@ Copy-Item .\vars\MigrationConfig.example.json .\vars\MigrationConfig.local.json
 
 ## 命令行界面
 
-所有操作均通过一个脚本中的子命令和类似 argparse 的参数调用。在项目目录中打开 PowerShell 并执行以下命令。
+双击 `iosphotosync.bat` 打开统一的图形界面。该启动文件也支持类似 argparse 的命令行子命令。在项目目录中打开 PowerShell 并执行以下命令。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 --help
+.\iosphotosync.bat --help
 ```
 
 | 子命令 | 用途 |
@@ -49,14 +49,13 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 | `list-folders` | 列出已连接 iPhone 的 DCIM 文件夹 |
 | `compare` | 只读比对 NAS 重复文件 |
 | `backup` | 将不重复文件复制到 NAS 年份目录 |
-| `import-gui` | 打开 iPhone 导入图形界面 |
-| `backup-gui` | 打开 NAS 备份图形界面 |
+| `gui` | 打开包含 iPhone 导入和 NAS 备份标签页的窗口 |
 
-在子命令后添加 `--help` 或 `-h` 可以查看支持的参数。参数支持 `--名称 值` 或 `--名称=值` 格式，可以重复使用 `--folder` 参数来选择多个文件夹。
+使用 `gui --tab backup` 可以直接打开 NAS 备份标签页。在子命令后添加 `--help` 或 `-h` 可以查看支持的参数。参数支持 `--名称 值` 或 `--名称=值` 格式，可以重复使用 `--folder` 参数来选择多个文件夹。
 
 ## 1. 从 iPhone 导入照片和视频
 
-双击 `Import-iPhoneDCIM-GUI.bat` 启动图形界面。通过 **语言 / Language** 菜单选择简体中文或 English，界面和常用导入日志会立即切换语言。
+双击 `iosphotosync.bat`，选择 **iPhone 导入** 标签页。通过 **语言 / Language** 菜单选择简体中文或 English，界面和常用导入日志会立即切换语言。
 
 1. 如果未显示 DCIM 文件夹，点击 **刷新**。
 2. 点击 **全选** 导入所有文件夹，或点击 **取消全选** 后勾选需要导入的文件夹。
@@ -68,16 +67,16 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 
 ### 使用命令行导入
 
-双击 `Import-iPhoneDCIM.bat`，或在项目目录中打开 PowerShell 并执行以下命令。
+在项目目录中打开 PowerShell 并执行以下命令。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 import --batch-size 6
+.\iosphotosync.bat import --batch-size 6
 ```
 
 可以通过 `list-folders` 查看可用的文件夹名称。若需要从已有的 PowerShell 会话中导入指定文件夹，请通过 `--folder` 分别指定文件夹名称。
 
 ```powershell
-& .\iosphotosync.ps1 import --folder '100APPLE' --folder '101APPLE'
+.\iosphotosync.bat import --folder '100APPLE' --folder '101APPLE'
 ```
 
 ### 继续之前的导入
@@ -96,7 +95,7 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 
 ### NAS 备份图形界面
 
-双击 `Backup-iPhone-GUI.bat` 打开 NAS 备份界面，选择本地 DCIM 源目录、NAS 共享路径和比对计划路径。通过 **语言 / Language** 菜单可以切换简体中文和英文。
+双击 `iosphotosync.bat` 并选择 **NAS 备份** 标签页，选择本地 DCIM 源目录、NAS 共享路径和比对计划路径。通过共享的 **语言 / Language** 菜单可以同时切换两个标签页的语言。每次执行一个导入、比对或备份任务，以避免在比对期间更改本地文件。
 
 1. 点击 **比对 NAS**，扫描 NAS 并通过 SHA-256 内容哈希识别不重复的文件。比对完成后会生成可重复使用的 JSON 比对计划，左侧面板会按年份统计不重复文件的数量和大小。
 2. 查看比对计划，点击 **复制不重复文件**，将文件上传到对应的年份目录。如果年份目录不存在，工具会自动创建。
@@ -109,14 +108,14 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 在项目目录中生成只读比对计划。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 compare `
+.\iosphotosync.bat compare `
     --report-path .\NAS-Compare-Plan.json
 ```
 
 确认比对计划后，使用以下命令直接备份不重复的文件，无需重新扫描整个 NAS。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+.\iosphotosync.bat backup `
     --plan .\NAS-Compare-Plan.json
 ```
 
@@ -125,7 +124,7 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 也可以在一个步骤内完成比对和复制，或者指定不同的本地源目录。
 
 ```powershell
-powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 backup `
+.\iosphotosync.bat backup `
     --source 'D:\Photo-Staging\DCIM' `
     --nas '\\YOUR-NAS\photo'
 ```
@@ -149,10 +148,8 @@ powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\iosphotosync.ps1 
 
 | 文件 | 用途 |
 | --- | --- |
-| `iosphotosync.ps1` | 统一的命令行、配置、USB 导入、NAS 备份和两个图形界面 |
-| `Import-iPhoneDCIM-GUI.bat` | 启动文件夹选择图形界面 |
-| `Import-iPhoneDCIM.bat` | 在新窗口中启动命令行导入工具 |
-| `Backup-iPhone-GUI.bat` | 启动 NAS 比对和按年份备份图形界面 |
+| `iosphotosync.ps1` | 统一的命令行、配置、USB 导入、NAS 备份和双标签图形界面 |
+| `iosphotosync.bat` | 打开统一的图形界面或转发命令行子命令 |
 | `vars/MigrationConfig.json` | 共享的可移植默认配置 |
 | `vars/MigrationConfig.example.json` | 不含个人信息的本地配置示例 |
 | `DCIM/.gitkeep` | 在 Git 中保留空的目标文件夹 |
